@@ -88,3 +88,12 @@ Against 1.13.2 the scanner SBOM changes only the main module and stdlib (Go `1.2
 The disposition stays exact-version scoped: `v3.3.0` and `v3.3.2` are refused, and the official signed artifacts stay mandatory instead of a vendor rebuild.
 govulncheck's `findModule` labels a package with the first module from a Go map whose path prefixes it, so GO-2026-6974 records under nested otel modules got random labels and the full-finding digest was not reproducible.
 The release owner approved hashing package and symbol records without module, version and fixed version while module-level records keep all three; this keeps every advisory bound to its module and fix and makes the gate deterministic across runs and architectures. The gate change gets a fresh review.
+
+## 2026-12-01: Runner 3.3.1 merged into the 3.4.0 RC line, OpenTofu stays the remediation build
+
+The RC line lacked the 3.3.1 security commit, so it could not merge into `main` cleanly; the merge brings it in.
+OpenTofu stays the RC's own build `1.13.9-stellwerk.remediation.20261123.1`: its inputs already carry the fixes for the 14 advisories that 3.3.1 only accepts with the official 1.13.10 (`scripts/opentofu-inputs/go.mod`), and the official 1.13.10 adds 3 upstream bug fixes and no security fix beyond the Go toolchain the RC build already uses.
+Moving the RC to the official 1.13.10 would reintroduce those advisories and need a new acceptance for 3.4.0, because the 3.3.1 disposition is exact-version scoped; rebasing the own build on 1.13.10 is not mechanical and was left for a later change.
+Infracost follows `main` to `v0.10.51+stellwerk.1` instead of keeping back-ported module bumps on `v0.10.49`; this changes the Native catalogue digest of sites with cost estimation, so the next RC notes need the catalogue update step (`docs/native-rollout-catalogue-updates.md`).
+Decided while merging and reported to the release owner the same day; his confirmation is pending.
+Not run locally: the full image build and `artifact-integration` (in-Docker source builds over 5 minutes); hosted CI has to prove them.
