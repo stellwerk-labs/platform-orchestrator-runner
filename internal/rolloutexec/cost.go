@@ -30,7 +30,7 @@ func (e *Executor) costIdentity() *costIdentity {
 	if endpoint == "" {
 		endpoint = "https://pricing.api.infracost.io"
 	}
-	return &costIdentity{PricingAccess: e.PricingCapability(), Version: "v0.10.49+stellwerk.1", BinaryDigest: executableDigest(binary), Endpoint: endpoint}
+	return &costIdentity{PricingAccess: e.PricingCapability(), Version: "v0.10.51+stellwerk.1", BinaryDigest: executableDigest(binary), Endpoint: endpoint}
 }
 
 func (e *Executor) PricingCapability() string {

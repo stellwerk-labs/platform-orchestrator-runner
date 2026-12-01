@@ -15,5 +15,5 @@ cd "$source_dir"
 # -w drops only DWARF. Never add -s: symbol tables are required for accurate
 # artifact vulnerability matching.
 "$go_binary" build -p=2 -mod=readonly -trimpath \
- -ldflags='-w -X github.com/infracost/infracost/internal/version.Version=v0.10.49+stellwerk.1' \
+ -ldflags='-w -X github.com/infracost/infracost/internal/version.Version=v0.10.51+stellwerk.1' \
  -o "$output" ./cmd/infracost

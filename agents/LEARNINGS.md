@@ -60,3 +60,11 @@ Release metadata is separate from qualification setup. Advance installation exam
 ## 2026-11-27: Corresponding-source hash chain
 
 No tool writes the corresponding-source receipts. After changing a collector, `build-opentofu.sh` or either `*-corresponding-source.txt`, run `collect-licenses.sh` once (it fails at the final `noticecheck` but leaves both tarballs), check that amd64 and arm64 hash the same, update `correspondingSourceSHA256` in both `SOURCE.json` receipts, then the receipt hashes in `noticecheck/{opentofu,infracost}.go` and `validate-notices.sh`, plus the Infracost tarball hash there. Reproduce the published hashes from the unchanged base first to prove the host matches CI. The notice scripts need `go` 1.26.11 as the entry toolchain, as in CI: a manually installed Go 1.27.4 first on `PATH` makes `GOTOOLCHAIN=go1.27.4 go env GOROOT` point outside the module cache and `prepare-opentofu.sh` fails with `OpenTofu toolchain authentication differs`.
+
+## 2026-11-27: Moving the Infracost pin
+
+Infracost pins live in three layers: source/version strings, the receipt hashes (`PATCHES.json`, `infracost-source.json`) and a third copy of those receipt and corresponding-source hashes in `scripts/validate-notices.sh`; grep for the derived hashes, not only the version.
+The corresponding-source archive hash depends only on the patched dependency tree, so compute it before fixing the receipt hash that embeds it.
+`collect-licenses.sh` sorts with the caller's locale; run the notice tests under `C.UTF-8` like CI, an `en_US.UTF-8` shell fails the module-closure comparison.
+The OpenTofu vendor gate pins an exact finding inventory; new database advisories against an unchanged official binary reject it without any source change.
+govulncheck `v1.9.0` and `v1.10.0` binary mode label each package with the first module from a Go map whose path prefixes it (`internal/vulncheck/packages.go` `findModule`); any advisory on packages under nested modules, here GO-2026-6974 in otel, gets random labels and an unstable full-finding digest while advisories, counts and package/symbol tuples stay fixed.

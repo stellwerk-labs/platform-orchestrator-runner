@@ -20,9 +20,9 @@ printf '%s\n' "$expected_source" | grep -Eq '^[0-9a-f]{64}$'
 test "$(sha256sum "$bundle/opentofu/corresponding-source.tar.gz" | cut -d ' ' -f 1)" = "$expected_source"
 test "$(sha256sum "$bundle/infracost/LICENSE" | cut -d ' ' -f 1)" = de34de041a08b4396b411d3c173132bbcafe902f90307cca5cc00aae00ae6bad
 test "$(sha256sum "${INFRACOST_BINARY:-/opt/runner/infracost}" | cut -d ' ' -f 1)" = "$(cat "$bundle/infracost/binary.sha256")"
-test "$(sha256sum "$bundle/infracost/SOURCE.json" | cut -d ' ' -f 1)" = 65cdfab6c69834f02123ec68a72c86bb260ab2bd6e029e034d122d98d34c0d1f
-test "$(sha256sum "$bundle/infracost/build/PATCHES.json" | cut -d ' ' -f 1)" = 369159fab74b4b42282540507953838520dfab4e33d5f94bbfc99e5a9b3a971d
-test "$(sha256sum "$bundle/infracost/corresponding-source.tar.gz" | cut -d ' ' -f 1)" = 389fe24458907c795ca48a6e2bb6745db3013ff4ab33d03ece79f7cca87f3c73
+test "$(sha256sum "$bundle/infracost/SOURCE.json" | cut -d ' ' -f 1)" = 1caf99fb15c3acaf83a33c111add0bde61fe6707b0f043c9a024fb4e8d7fd8f6
+test "$(sha256sum "$bundle/infracost/build/PATCHES.json" | cut -d ' ' -f 1)" = f0c32a6d28351445a97781315900291060f18961733808c17f12bd826e5f2c7a
+test "$(sha256sum "$bundle/infracost/corresponding-source.tar.gz" | cut -d ' ' -f 1)" = 6ff64a25ec2d962e0c8eb2b2dfef4a878b8e7ce17670090377ac496750a29c72
 work="$(mktemp -d)"
 trap 'rm -r -- "$work"' EXIT HUP INT TERM
 cd "$bundle"

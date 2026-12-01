@@ -445,6 +445,11 @@ func opentofuInputs(build, arch, binary, root string) (map[string][]byte, error)
 	return files, nil
 }
 
+// The OpenTofu graph still links go-jmespath, whose LICENSE file omits the Apache terms; Infracost v0.10.51 dropped it.
+var opentofuDeclaredLicenses = map[string]infracostDeclaration{
+	"github.com/jmespath/go-jmespath": {"v0.4.0", "LICENSE", "03cfaf331a260694d06227a589cdd2b5fcfab474697b72e250736696c313655a", "Apache-2.0"},
+}
+
 func addOpentofuDeclaredLicense(packages []infracostPackage, files map[string][]byte) error {
 	for _, pkg := range packages {
 		if pkg.Module.Path != "github.com/jmespath/go-jmespath" {
@@ -453,7 +458,7 @@ func addOpentofuDeclaredLicense(packages []infracostPackage, files map[string][]
 		if pkg.Module.Replace != nil {
 			return fmt.Errorf("declared OpenTofu dependency replacement refused")
 		}
-		declaration, notice, err := infracostDeclaredSource(pkg.Module)
+		declaration, notice, err := infracostDeclaredSource(opentofuDeclaredLicenses, pkg.Module)
 		if err != nil {
 			return err
 		}

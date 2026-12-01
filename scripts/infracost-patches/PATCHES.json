@@ -1,8 +1,8 @@
 {
   "purpose": "Replace removed unmaintained OpenPGP imports with the existing maintained ProtonMail dependency; no estimator logic changes.",
-  "sourceCommit": "40ad0ac9f247d883884cd0f60057367b4af3df08",
-  "modSHA256": "42aa0ee0de2ffdc73a4ee31d434bf54334dd2128f71a3467927a5bba86d056a3",
-  "sumSHA256": "75ee4e15802da83bf4ef651db3063767a4a8d28e28c09d2eab6298e259a5f48e",
+  "sourceCommit": "aa7176706bc8fed866c8280213ca44cea70954f9",
+  "modSHA256": "4dde9e490e85ac5dbab6979a965f29c0981346946c404e611863daa5d8644895",
+  "sumSHA256": "6065e067a941f52fbb88fd01fc4630c317aa59c403ad1be19366020a093f114a",
   "files": [
     {
       "module": "github.com/google/go-github/v41",
