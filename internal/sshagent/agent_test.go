@@ -57,6 +57,8 @@ func TestLaunchAgent(t *testing.T) {
 	})
 	t.Setenv(sshKeysVar, string(pemA))
 	t.Setenv(authSockVar, "")
+	// Launch keeps an SSH command the operator has set; the default is only asserted without one.
+	t.Setenv(gitSshCommand, "")
 
 	tf := filepath.Join(t.TempDir(), "agent.sock")
 
