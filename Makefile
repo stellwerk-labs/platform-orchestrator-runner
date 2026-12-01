@@ -68,6 +68,11 @@ test-unit:
 test-artifact-integration:
 	go test -tags=integration ./internal/runner -run '^TestArtifactExecutionPreservesLegacyHistory$$' -count=1 -v
 
+## Prove that a real apply reaches a durable result through real isolated Gateway/NATS and OpenTofu when the result request or its answer is lost
+.PHONY: test-result-delivery-integration
+test-result-delivery-integration:
+	sh scripts/test-result-delivery-integration.sh
+
 ## Prove safe full-plan observations with real installed Terraform/OpenTofu and local/HTTP state backends
 .PHONY: test-observation-integration
 test-observation-integration:

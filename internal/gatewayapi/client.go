@@ -232,7 +232,7 @@ func (c *Client) PostResults(ctx context.Context, deploymentID, deploymentToken 
 
 // PostResultsRetrying is for Jobs without an outbox: it rides out a gateway that is restarting or
 // briefly cannot persist by repeating transport errors and 429/502/503/504 with exponential backoff,
-// for at most resultRetryBudget. Any other status is final.
+// for at most resultRetryBudget. Any other status and an untrusted certificate are final.
 func (c *Client) PostResultsRetrying(ctx context.Context, deploymentID, deploymentToken string, results any) error {
 	contents, err := json.Marshal(results)
 	if err != nil {
@@ -274,10 +274,12 @@ func (c *Client) resultRequest(ctx context.Context, deploymentID, deploymentToke
 // retryableResultError is true for transport failures (no HTTP status) and for statuses that mean
 // "try again": 429, and 502/503/504 from the gateway or its proxy. 400, 401 and 500 repeat
 // deterministically; a 403 can hide an unreachable DP authority, which the gateway must answer as 503.
+// A certificate the Runner does not trust stays untrusted, whether the gateway or a proxy presents it.
 func retryableResultError(err error) bool {
 	var status *HTTPStatusError
 	if !errors.As(err, &status) {
-		return true
+		var untrusted *tls.CertificateVerificationError
+		return !errors.As(err, &untrusted)
 	}
 	switch status.StatusCode {
 	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
