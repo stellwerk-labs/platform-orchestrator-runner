@@ -28,6 +28,10 @@ IDs and nonempty binding without PostgreSQL refuse before trust/storage access.
 With no variable, existing JSON behavior is unchanged. Offline `rollout-catalogue`
 does not use the binding and still works before enrollment.
 
+Keep `pipeline.recipe.v1` in `capabilities`. The Data Plane refuses every
+pipeline, the default one included, for a Runner that does not announce it.
+Add further entries only for installed tools that require them.
+
 Installed tool/profile changes require the explicit [catalogue maintenance
 procedure](native-rollout-catalogue-updates.md), with admission/carriers paused,
 the old cohort stopped and the schema-owner credential. `rollout-catalogue-update`
