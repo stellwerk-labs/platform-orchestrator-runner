@@ -68,3 +68,7 @@ The corresponding-source archive hash depends only on the patched dependency tre
 `collect-licenses.sh` sorts with the caller's locale; run the notice tests under `C.UTF-8` like CI, an `en_US.UTF-8` shell fails the module-closure comparison.
 The OpenTofu vendor gate pins an exact finding inventory; new database advisories against an unchanged official binary reject it without any source change.
 govulncheck `v1.9.0` and `v1.10.0` binary mode label each package with the first module from a Go map whose path prefixes it (`internal/vulncheck/packages.go` `findModule`); any advisory on packages under nested modules, here GO-2026-6974 in otel, gets random labels and an unstable full-finding digest while advisories, counts and package/symbol tuples stay fixed.
+
+## 2026-12-03: Postgres tests need a synchronous standby
+
+The `TestPostgres` suite refuses a primary without `synchronous_standby_names`; a plain container fails at `InitializePostgres` with `storage_unavailable`. Source `scripts/prepare-ha-postgres.sh` after starting a primary as `scripts/test-rollout-ha-integration.sh` does. Its standby bootstrap assumes the image's `PGDATA` exists; the postgres 18 image moved it to a directory that does not, so use a 17 image (or the pinned digest) locally.

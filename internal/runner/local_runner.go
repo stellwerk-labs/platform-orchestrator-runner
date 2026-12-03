@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"filippo.io/age"
+	tfjson "github.com/hashicorp/terraform-json"
 
 	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/config"
 	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/processgroup"
@@ -33,6 +35,7 @@ type LocalRunner interface {
 	RunnerInterface
 	StageBundle([]byte) error
 	ApplyDirect(context.Context) (string, *IaCChanges, error)
+	StateEmpty(context.Context) (bool, error)
 	PlanReview(context.Context) ([]byte, error)
 	PlanText(context.Context) (string, error)
 	RetainPlan(context.Context, RetainedBinding) (string, error)
@@ -151,4 +154,43 @@ func (r *baseRunner) ApplyDirect(ctx context.Context) (string, *IaCChanges, erro
 	}
 	changes, err := scanOutputs([]byte(out))
 	return out, changes, err
+}
+
+// StateEmpty reports whether the initialized backend holds no resources and no
+// root outputs. The shown state holds secrets and never leaves this function.
+func (r *baseRunner) StateEmpty(ctx context.Context) (bool, error) {
+	if r.observationOnly {
+		return false, errors.New("observation requires the safe observation executor")
+	}
+	out, err := r.runCommand(ctx, "-chdir="+r.folder, "show", "-json", "-no-color")
+	if err != nil {
+		return false, errors.New("state unavailable")
+	}
+	return stateEmpty([]byte(out))
+}
+
+// OpenTofu and Terraform show no values for a missing state and for one that a
+// destroy emptied. Every Data Plane root module has an output, so any state an
+// apply of it wrote has a value.
+func stateEmpty(shown []byte) (bool, error) {
+	var state tfjson.State
+	if json.Unmarshal(shown, &state) != nil {
+		return false, errors.New("state unreadable")
+	}
+	return state.Values == nil || len(state.Values.Outputs) == 0 && moduleEmpty(state.Values.RootModule), nil
+}
+
+func moduleEmpty(module *tfjson.StateModule) bool {
+	if module == nil {
+		return true
+	}
+	if len(module.Resources) > 0 {
+		return false
+	}
+	for _, child := range module.ChildModules {
+		if !moduleEmpty(child) {
+			return false
+		}
+	}
+	return true
 }

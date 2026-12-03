@@ -58,7 +58,7 @@ func nativeStageDeadline(command Command, name string, now time.Time) (time.Time
 	}
 	var seconds int64
 	switch name {
-	case "plan", "observation":
+	case "plan", "observation", "state-guard":
 		seconds = command.ExecutionLimits.PlanSeconds
 	case "apply", "direct-apply", "saved-apply":
 		seconds = command.ExecutionLimits.ApplySeconds

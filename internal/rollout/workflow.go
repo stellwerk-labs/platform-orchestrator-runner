@@ -45,7 +45,7 @@ func (e *Engine) execute(ctx dbos.Context, id string) (result reference, resultE
 		return e.executeRecipeSaved(ctx, id)
 	}
 	if command.Version == e.pipelineVersion() && command.Strategy != "reviewed" {
-		return e.executePipeline(ctx, id, command.Strategy)
+		return e.executePipeline(ctx, command)
 	}
 	return e.executeReviewed(ctx, id)
 }
@@ -144,7 +144,8 @@ func (e *Engine) stageReference(ctx context.Context, id, name string) (reference
 		return reference{ID: id}, refused("storage_unavailable")
 	}
 	result := reference{ID: id, Phase: p.Phase, FailedStep: p.FailedStep, Subject: p.Subject, ErrorCode: p.ErrorCode}
-	if name != "approval-ready" {
+	held := name == "state-guard" && stateGuardHeld(p)
+	if name != "approval-ready" && !held {
 		return result, nil
 	}
 	command, err := e.command(ctx, id)
@@ -154,7 +155,7 @@ func (e *Engine) stageReference(ctx context.Context, id, name string) (reference
 	result.GateWait = int64(max(time.Until(command.ExpiresAt), time.Millisecond))
 	// Local approval consumes its durable notification even when approval arrived
 	// before this readiness checkpoint committed.
-	if (command.Approval.Mode == "local" || command.Approval.Mode == "cost_non_increasing" && (p.ApprovalDecision == nil || p.ApprovalDecision.Source == "human")) && !terminal(result.Phase) {
+	if (held || command.Approval.Mode == "local" || command.Approval.Mode == "cost_non_increasing" && (p.ApprovalDecision == nil || p.ApprovalDecision.Source == "human")) && !terminal(result.Phase) {
 		result.Phase = "awaiting_approval"
 	}
 	return result, nil
