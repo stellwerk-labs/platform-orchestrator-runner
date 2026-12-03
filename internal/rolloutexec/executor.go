@@ -65,6 +65,27 @@ func retain(ctx context.Context, rn runner.LocalRunner, request Request, changes
 	return Plan{Ciphertext: ciphertext, Review: review, Changes: changes}, nil
 }
 
+// StateEmpty initializes the request's own bundle and backend in a scratch
+// directory, as an apply would, and reports whether that state is empty.
+func (e *Executor) StateEmpty(ctx context.Context, request Request) (bool, error) {
+	if e.Validate(request, nil) != nil {
+		return false, errors.New("invalid local rollout")
+	}
+	dir, err := e.workDirectory()
+	if err != nil {
+		return false, errors.New("local state check unavailable")
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	rn, err := e.prepareRunner(dir, request)
+	if err != nil {
+		return false, errors.New("local state check unavailable")
+	}
+	if _, err = rn.Init(ctx); err != nil {
+		return false, errors.New("local initialization failed")
+	}
+	return rn.StateEmpty(ctx)
+}
+
 func (e *Executor) Apply(ctx context.Context, request Request, ciphertext []byte, digest string) ([]byte, error) {
 	if e.Validate(request, nil) != nil {
 		return nil, errors.New("invalid local rollout")
