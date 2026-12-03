@@ -72,6 +72,8 @@ func TestNativeWorkersUseStablePrivateSlots(t *testing.T) {
 	require.Equal(t, appsv1.OnDeleteStatefulSetStrategyType, worker.Spec.UpdateStrategy.Type)
 	require.EqualValues(t, 2, *worker.Spec.Replicas)
 	require.Equal(t, worker.Name, worker.Spec.ServiceName)
+	// Each pod carries the label controller-revision-hash=<name>-<10 characters>, and a label value holds 63.
+	require.LessOrEqual(t, len(worker.Name), 52)
 	require.Equal(t, "None", service.Spec.ClusterIP)
 	require.Empty(t, service.Spec.Ports, "private operator API must not be exposed")
 	require.Equal(t, worker.Spec.Selector.MatchLabels, service.Spec.Selector)

@@ -4,7 +4,7 @@
 {{- if and (eq .Values.gateway.mode "airgap") (not (and .Values.platformOrchestrator.orgId .Values.platformOrchestrator.runnerId)) -}}{{- fail "Native airgap mode requires platformOrchestrator.orgId and platformOrchestrator.runnerId" -}}{{- end -}}
 {{- $config := required "native.configExistingSecret is required" .Values.native.configExistingSecret -}}
 {{- $private := required "native.privateFilesExistingSecret is required" .Values.native.privateFilesExistingSecret -}}
-{{- $name := printf "%s-native" (include "platform-orchestrator-kubernetes-agent-runner.fullname" . | trunc 56 | trimSuffix "-") -}}
+{{- $name := printf "%s-native" (include "platform-orchestrator-kubernetes-agent-runner.fullname" . | trunc 45 | trimSuffix "-") -}}
 apiVersion: v1
 kind: Service
 metadata:
