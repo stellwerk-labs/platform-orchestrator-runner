@@ -72,7 +72,9 @@ backends. Replace/remove the example Kubernetes path according to the real profi
 The state guard is a step built into the agent, not an installed tool. The Data
 Plane sends it as the signed `state_guard` field of a direct apply or destroy,
 together with its fact whether the platform recorded resources for the
-Environment. After the preparation steps, the agent:
+Environment, both for its default pipeline and for a published recipe that
+lists the step. A recipe also requires `state.guard.v1` among the agent's own
+`capabilities`, which the agent checks. After the preparation steps, the agent:
 
 - records the step as passed without touching the backend when nothing was
   recorded;
