@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dbos-inc/dbos-transact-golang/dbos"
 	"github.com/google/uuid"
 	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/signedcontrol"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,7 @@ func TestPostgresStateGuardHoldsAnEmptyStateUntilApproved(t *testing.T) {
 	held := waitPhase(t, f.engine, f.command.ID, "awaiting_approval")
 	require.Equal(t, []StepResult{{ID: "state-guard", Phase: "pre_plan", Status: "held", Code: "state_empty", Outcome: &StepOutcome{Verdict: "hold", Meaning: "State is empty although the platform recorded resources", ToolID: "state-guard", ToolName: "State guard"}}}, held.Steps)
 	require.Len(t, held.Subject, 64)
+	require.Never(t, func() bool { return operationCount(t, trace, "init") > 1 }, time.Second, 50*time.Millisecond, "a held rollout prepared its apply")
 	require.Zero(t, operationCount(t, trace, "apply"), "a held state guard applied")
 
 	result := decideStateGuard(t, f, execution, held, "approve")
@@ -56,6 +58,10 @@ func TestPostgresStateGuardDenialEndsWithoutApply(t *testing.T) {
 	held := waitPhase(t, f.engine, f.command.ID, "awaiting_approval")
 
 	require.Equal(t, "denied", decideStateGuard(t, f, execution, held, "deny").Phase)
+	require.Eventually(t, func() bool {
+		rows, err := dbos.ListWorkflows(f.engine.durable, dbos.WithFilterWorkflowIDs(f.command.ID))
+		return err == nil && len(rows) == 1 && rows[0].Status == dbos.WorkflowStatusSuccess
+	}, 10*time.Second, 20*time.Millisecond, "the denied rollout's workflow never ended")
 	denied := waitPhase(t, f.engine, f.command.ID, "denied")
 	require.False(t, denied.InfrastructureApplied)
 	require.Zero(t, operationCount(t, trace, "apply"), "a denied state guard applied")
