@@ -20,5 +20,5 @@
   "api_token_file": "/run/stellwerk/native/private/operator-token",
   "kubernetes_backend_config_path": "/run/stellwerk/native/private/backend-kubeconfig",
   "tools": [],
-  "capabilities": ["pipeline.recipe.v1"]
+  "capabilities": ["pipeline.recipe.v1", "state.guard.v1"]
 }

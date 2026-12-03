@@ -30,7 +30,9 @@ does not use the binding and still works before enrollment.
 
 Keep `pipeline.recipe.v1` in `capabilities`. The Data Plane refuses every
 pipeline, the default one included, for a Runner that does not announce it.
-Add further entries only for installed tools that require them.
+Keep `state.guard.v1` as well: the Data Plane then adds the
+[state guard](#state-guard) to the default pipeline. Add further entries only
+for installed tools that require them.
 
 Installed tool/profile changes require the explicit [catalogue maintenance
 procedure](native-rollout-catalogue-updates.md), with admission/carriers paused,
@@ -63,6 +65,32 @@ receipt-task executable. State remains in its configured backend; Core registrat
 supports Kubernetes, S3, GCS and AzureRM. The explicit inline Kubernetes backend
 profile is described in `native-kubernetes-backend.md`; it is not required for all
 backends. Replace/remove the example Kubernetes path according to the real profile.
+
+## State guard
+
+The state guard is a step built into the agent, not an installed tool. The Data
+Plane sends it as the signed `state_guard` field of a direct apply or destroy,
+together with its fact whether the platform recorded resources for the
+Environment. After the preparation steps, the agent:
+
+- records the step as passed without touching the backend when nothing was
+  recorded;
+- otherwise initializes the same bundle and backend the apply uses, in a
+  scratch directory, and reads `show -json`. A state with resources or outputs
+  passes;
+- holds an empty state in the ordinary approval gate: phase
+  `awaiting_approval`, a subject bound to the signed command, and the signed
+  `approve`, `deny` and `cancel` controls from the Data Plane. Approval applies,
+  denial and cancellation end the rollout without an apply, and the hold ends
+  with `approval_wait_expired` when the command expires.
+
+The check costs one more `init` per guarded apply. A backend the agent cannot
+initialize or read fails the rollout with `state_guard_failed`. A held rollout
+keeps its worker slot, so deny or cancel holds that a wrong backend
+configuration caused. Adding `state.guard.v1` to an existing site changes its
+catalogue and needs the [catalogue maintenance
+procedure](native-rollout-catalogue-updates.md). Agents without
+this support refuse commands that carry the field.
 
 ## Fresh initialization and runtime roles
 
