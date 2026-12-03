@@ -30,9 +30,10 @@ does not use the binding and still works before enrollment.
 
 Keep `pipeline.recipe.v1` in `capabilities`. The Data Plane refuses every
 pipeline, the default one included, for a Runner that does not announce it.
-Keep `state.guard.v1` as well: the Data Plane then adds the
-[state guard](#state-guard) to the default pipeline. Add further entries only
-for installed tools that require them.
+Add `state.guard.v1` as well: the Data Plane then adds the
+[state guard](#state-guard) to the default pipeline. On an existing site that
+is a catalogue change (see below). Add further entries only for installed tools
+that require them.
 
 Installed tool/profile changes require the explicit [catalogue maintenance
 procedure](native-rollout-catalogue-updates.md), with admission/carriers paused,
@@ -85,7 +86,8 @@ Environment. After the preparation steps, the agent:
   with `approval_wait_expired` when the command expires.
 
 The check costs one more `init` per guarded apply. A backend the agent cannot
-initialize or read fails the rollout with `state_guard_failed`. A held rollout
+initialize or read fails the rollout with `state_guard_failed`. The check keeps
+no logs; start a Plan to see the initialization output. A held rollout
 keeps its worker slot, so deny or cancel holds that a wrong backend
 configuration caused. Adding `state.guard.v1` to an existing site changes its
 catalogue and needs the [catalogue maintenance
