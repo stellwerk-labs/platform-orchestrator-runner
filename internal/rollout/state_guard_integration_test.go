@@ -3,6 +3,8 @@
 package rollout
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 	"time"
 
@@ -20,7 +22,7 @@ func stateGuardFixture(t *testing.T, recorded bool) (*fixture, string) {
 	restrictControlRuntime(t, f, admin)
 	f.command.ID, f.command.EnvironmentID = uuid.NewString(), uuid.NewString()
 	f.command.Request.ID, f.command.Request.EnvironmentID = f.command.ID, f.command.EnvironmentID
-	f.command.StateGuard = &StateGuard{StepID: "state-guard", RecordedResources: recorded}
+	f.command.StateGuard = &StateGuard{StepID: "state-guard", RecordedResources: &recorded}
 	return f, trace
 }
 
@@ -39,7 +41,13 @@ func TestPostgresStateGuardHoldsAnEmptyStateUntilApproved(t *testing.T) {
 	require.NoError(t, err)
 	held := waitPhase(t, f.engine, f.command.ID, "awaiting_approval")
 	require.Equal(t, []StepResult{{ID: "state-guard", Phase: "pre_plan", Status: "held", Code: "state_empty", Outcome: &StepOutcome{Verdict: "hold", Meaning: "State is empty although the platform recorded resources", ToolID: "state-guard", ToolName: "State guard"}}}, held.Steps)
-	require.Len(t, held.Subject, 64)
+	subject := sha256.Sum256([]byte("stellwerk.state-guard/v1\n" + digest(execution.Payload)))
+	require.Equal(t, hex.EncodeToString(subject[:]), held.Subject, "the approval subject is bound to the signed command")
+	require.NoError(t, f.engine.stateGuard(t.Context(), f.command.ID))
+	again, err := f.engine.Get(t.Context(), f.command.ID)
+	require.NoError(t, err)
+	require.Equal(t, held.Steps, again.Steps, "a recorded guard ran again")
+	require.Equal(t, 1, operationCount(t, trace, "show"), "a recorded guard read the state again")
 	require.Never(t, func() bool { return operationCount(t, trace, "init") > 1 }, time.Second, 50*time.Millisecond, "a held rollout prepared its apply")
 	require.Zero(t, operationCount(t, trace, "apply"), "a held state guard applied")
 

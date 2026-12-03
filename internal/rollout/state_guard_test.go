@@ -9,8 +9,9 @@ import (
 
 func TestStateGuardNeedsTheNativeEngineAndADirectApply(t *testing.T) {
 	native := &Engine{config: Config{Postgres: &PostgresConfig{}}}
+	recorded := true
 	guarded := func(strategy string, steps ...rolloutexec.Step) Command {
-		return Command{Strategy: strategy, Steps: steps, StateGuard: &StateGuard{StepID: "state-guard", RecordedResources: true}}
+		return Command{Strategy: strategy, Steps: steps, StateGuard: &StateGuard{StepID: "state-guard", RecordedResources: &recorded}}
 	}
 	require.True(t, native.validStateGuard(guarded("apply")))
 	require.True(t, native.validStateGuard(guarded("destroy")))
@@ -19,7 +20,8 @@ func TestStateGuardNeedsTheNativeEngineAndADirectApply(t *testing.T) {
 		"saved apply":   guarded("apply_saved"),
 		"plan":          guarded("plan"),
 		"step conflict": guarded("apply", rolloutexec.Step{ID: "state-guard", ToolID: "validate-manifest"}),
-		"bad step id":   {Strategy: "apply", StateGuard: &StateGuard{StepID: "state guard"}},
+		"bad step id":   {Strategy: "apply", StateGuard: &StateGuard{StepID: "state guard", RecordedResources: &recorded}},
+		"missing fact":  {Strategy: "apply", StateGuard: &StateGuard{StepID: "state-guard"}},
 	} {
 		require.False(t, native.validStateGuard(command), name)
 	}

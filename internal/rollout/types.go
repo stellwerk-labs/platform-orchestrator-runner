@@ -74,7 +74,7 @@ type Command struct {
 // is empty although the Data Plane recorded resources.
 type StateGuard struct {
 	StepID            string `json:"step_id"`
-	RecordedResources bool   `json:"recorded_resources"`
+	RecordedResources *bool  `json:"recorded_resources"`
 }
 
 type PlanBase struct {

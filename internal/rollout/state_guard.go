@@ -17,11 +17,11 @@ func (e *Engine) stateGuard(ctx context.Context, id string) error {
 	}
 	guard := *command.StateGuard
 	p, err := e.Get(ctx, id)
-	if err != nil || hasStep(p, guard.StepID) {
+	if err != nil || terminal(p.Phase) || hasStep(p, guard.StepID) {
 		return err
 	}
 	empty := false
-	if guard.RecordedResources {
+	if *guard.RecordedResources {
 		if empty, err = e.executor.StateEmpty(ctx, command.Request); err != nil {
 			return refused("state_guard_failed")
 		}
@@ -31,14 +31,14 @@ func (e *Engine) stateGuard(ctx context.Context, id string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if p, err = readProgress(ctx, tx, id); err != nil || hasStep(p, guard.StepID) {
+	if p, err = readProgress(ctx, tx, id); err != nil {
 		return err
 	}
 	if terminal(p.Phase) {
 		return refused("rollout_stopped")
 	}
 	result := StepResult{ID: guard.StepID, Phase: "pre_plan", Status: "ok", Outcome: &StepOutcome{Verdict: "allow", Meaning: "State holds resources", ToolID: "state-guard", ToolName: "State guard"}}
-	if !guard.RecordedResources {
+	if !*guard.RecordedResources {
 		result.Outcome.Meaning = "No recorded resources to protect"
 	}
 	if empty {

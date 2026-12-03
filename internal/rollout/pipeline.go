@@ -50,10 +50,11 @@ func (e *Engine) validateStrategy(command Command) error {
 
 // Only the Native engine holds an apply for a signed approval, and only a
 // direct apply or destroy has no reviewed Plan that a human approves anyway.
+// A missing fact must not read as "nothing recorded".
 func (e *Engine) validStateGuard(command Command) bool {
 	guard := command.StateGuard
-	return e.config.Postgres != nil && (command.Strategy == "apply" || command.Strategy == "destroy") && identifier.MatchString(guard.StepID) &&
-		!slices.ContainsFunc(command.Steps, func(step rolloutexec.Step) bool { return step.ID == guard.StepID })
+	return e.config.Postgres != nil && (command.Strategy == "apply" || command.Strategy == "destroy") && guard.RecordedResources != nil &&
+		identifier.MatchString(guard.StepID) && !slices.ContainsFunc(command.Steps, func(step rolloutexec.Step) bool { return step.ID == guard.StepID })
 }
 
 func (e *Engine) executePipeline(ctx dbos.Context, command Command) (reference, error) {
