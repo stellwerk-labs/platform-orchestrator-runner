@@ -66,6 +66,15 @@ type Command struct {
 	Approval             Approval               `json:"approval"`
 	ToolsDigest          string                 `json:"tools_digest"`
 	RequiredCapabilities []string               `json:"required_capabilities"`
+	StateGuard           *StateGuard            `json:"state_guard,omitempty"`
+}
+
+// StateGuard is the built-in state guard step with the Data Plane's fact about
+// the Environment. The step holds an apply for a human approval when the state
+// is empty although the Data Plane recorded resources.
+type StateGuard struct {
+	StepID            string `json:"step_id"`
+	RecordedResources bool   `json:"recorded_resources"`
 }
 
 type PlanBase struct {

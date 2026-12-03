@@ -14,6 +14,9 @@ import (
 )
 
 func (e *Engine) validateStrategy(command Command) error {
+	if command.StateGuard != nil && !e.validStateGuard(command) {
+		return refused("strategy_refused")
+	}
 	if command.Version == Version {
 		if command.Strategy != "" || len(command.Request.Bundle) > 0 || command.SourcePlan != nil || command.PlanBase != nil {
 			return refused("strategy_refused")
@@ -45,16 +48,36 @@ func (e *Engine) validateStrategy(command Command) error {
 	return nil
 }
 
-func (e *Engine) executePipeline(ctx dbos.Context, id, strategy string) (reference, error) {
+// Only the Native engine holds an apply for a signed approval, and only a
+// direct apply or destroy has no reviewed Plan that a human approves anyway.
+func (e *Engine) validStateGuard(command Command) bool {
+	guard := command.StateGuard
+	return e.config.Postgres != nil && (command.Strategy == "apply" || command.Strategy == "destroy") && identifier.MatchString(guard.StepID) &&
+		!slices.ContainsFunc(command.Steps, func(step rolloutexec.Step) bool { return step.ID == guard.StepID })
+}
+
+func (e *Engine) executePipeline(ctx dbos.Context, command Command) (reference, error) {
+	id := command.ID
 	result, err := e.stage(ctx, id, "preparation", e.prepare)
 	if err != nil || terminal(result.Phase) {
 		return result, err
 	}
-	if strategy == "plan" {
+	if command.Strategy == "plan" {
 		return e.executePlanPipeline(ctx, id)
 	}
-	if strategy == "apply_saved" {
+	if command.Strategy == "apply_saved" {
 		return e.executeSavedPipeline(ctx, id)
+	}
+	if command.StateGuard != nil {
+		result, err = e.stage(ctx, id, "state-guard", e.stateGuard)
+		if err != nil || terminal(result.Phase) {
+			return result, err
+		}
+		if result.Phase == "awaiting_approval" {
+			if err = e.waitApproval(ctx, result); err != nil {
+				return result, err
+			}
+		}
 	}
 
 	result, err = e.stage(ctx, id, "direct-apply", e.directApply)
@@ -116,6 +139,10 @@ func (e *Engine) completePipeline(ctx context.Context, id string) error {
 }
 
 func (e *Engine) directApply(ctx context.Context, id string) error {
+	// A denied or cancelled state guard approval stops the rollout before apply.
+	if p, err := e.Get(ctx, id); err != nil || terminal(p.Phase) {
+		return err
+	}
 	command, err := e.checkedCommand(ctx, id)
 	if err != nil {
 		return err
