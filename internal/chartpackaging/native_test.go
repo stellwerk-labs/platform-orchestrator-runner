@@ -88,6 +88,14 @@ func TestNativeWorkersUseStablePrivateSlots(t *testing.T) {
 	require.Equal(t, int64(1000), *pod.SecurityContext.RunAsUser)
 	require.Len(t, pod.Containers, 1)
 	container := pod.Containers[0]
+	metadata, err := os.ReadFile("../../charts/platform-orchestrator-kubernetes-agent-runner/Chart.yaml")
+	require.NoError(t, err)
+	var chart struct {
+		AppVersion string `json:"appVersion"`
+	}
+	require.NoError(t, yaml.Unmarshal(metadata, &chart))
+	require.NotEmpty(t, chart.AppVersion)
+	require.Equal(t, "ghcr.io/stellwerk-labs/platform-orchestrator-runner:"+chart.AppVersion, container.Image)
 	require.Equal(t, []string{"/opt/runner/runner"}, container.Command)
 	require.Equal(t, []string{"rollout"}, container.Args)
 	require.Nil(t, container.LivenessProbe)

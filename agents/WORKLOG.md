@@ -114,3 +114,13 @@ Templates and values are unchanged since `chart-v0.4.0`; the chart README is han
 ## 2026-12-03: State guard step
 
 `StateEmpty` on the local runner and executor, the `state_guard` command field, validation, the `state-guard` stage with the approval-gate hold, its stage deadline and gate timeout, and the stopped-rollout return in the direct apply. Tests: a unit test for the emptiness rule on real `show -json` shapes, a unit test for where the field is accepted, and Postgres integration tests with real OpenTofu for hold then approve, hold then deny without apply or second `init`, no state read when nothing was recorded, and a pass on a state with resources. Every new assertion was shown to fail with its code mutated. Docs: packaging guide section and `state.guard.v1` in the native examples. Hardening after the final review in `742341c` (missing fact refused, phase checked first, re-run while held pinned by a test, subject derivation asserted). The full `TestPostgres` suite passes on a synchronously replicated PostgreSQL, and the Data Plane's end-to-end suite passes with an image carrying this branch. See DECISIONS.md.
+
+## Runner native chart CI (2026-12-04)
+
+Wired the existing native chart suite into normal CI and both publishers.
+Updated the packaging guide to the published rc.7 component set and image
+selection. On arm64, Go `1.26.11` and Helm `4.3.0` passed the native suite, the
+existing chart checks, Helm lint and actual rc.7 image rendering. Changing the
+bootstrap Job spec or the native image default makes the respective check fail.
+ShellCheck, workflow YAML checks and whitespace checks passed. The hosted jobs
+remain unexecuted. See Decisions and Learnings for the frozen fixture contract.

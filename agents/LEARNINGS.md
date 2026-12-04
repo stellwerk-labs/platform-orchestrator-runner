@@ -72,3 +72,10 @@ govulncheck `v1.9.0` and `v1.10.0` binary mode label each package with the first
 ## 2026-12-03: Postgres tests need a synchronous standby
 
 The `TestPostgres` suite refuses a primary without `synchronous_standby_names`; a plain container fails at `InitializePostgres` with `storage_unavailable`. Source `scripts/prepare-ha-postgres.sh` after starting a primary as `scripts/test-rollout-ha-integration.sh` does. Its standby bootstrap assumes the image's `PGDATA` exists; the postgres 18 image moved it to a directory that does not, so use a 17 image (or the pinned digest) locally.
+
+## Native chart baseline metadata (2026-12-04)
+
+The protected NATS bootstrap Job name hashes the chart version, NATS config
+and image. Align the chart version before rendering. Dropping whole fields or
+normalizing resource names after rendering weakens the bootstrap comparison.
+The frozen chart and rc.7 both lock the NATS chart at `2.14.0`.

@@ -12,11 +12,6 @@ on:
         type: boolean
         default: false
 
-env:
-  HELM_REGISTRY_HOST: ghcr.io/stellwerk-labs/charts
-  HELM_REGISTRY_USER: ${{ github.actor }}
-  HELM_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-
 jobs:
   publish-chart:
     runs-on: ubuntu-latest
@@ -25,14 +20,23 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
       - name: Install Helm
-        uses: azure/setup-helm@v5
+        uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
         with:
           version: '4.3.0'
       - name: Add NATS chart repository
         run: helm repo add nats https://nats-io.github.io/k8s/helm/charts/
       - name: Build chart dependencies
         run: helm dependency build charts/platform-orchestrator-kubernetes-agent-runner
+      - name: Test native Runner chart mode
+        run: sh scripts/chart-native-mode_test.sh
       - name: Get chart name and version
         id: get_name_version
         run: |
@@ -56,6 +60,10 @@ jobs:
       - name: Package chart
         run: helm package charts/platform-orchestrator-kubernetes-agent-runner/ --version ${{ steps.get_name_version.outputs.VERSION }}
       - name: Push Chart
+        env:
+          HELM_REGISTRY_HOST: ghcr.io/stellwerk-labs/charts
+          HELM_REGISTRY_USER: ${{ github.actor }}
+          HELM_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           FILENAME="${{ steps.get_name_version.outputs.NAME }}-${{ steps.get_name_version.outputs.VERSION }}.tgz"
           helm registry login ghcr.io -u ${HELM_REGISTRY_USER} -p ${HELM_REGISTRY_PASSWORD}

@@ -101,3 +101,12 @@ Not run locally: the full image build and `artifact-integration` (in-Docker sour
 ## 2026-12-03: State guard step in the Native engine
 
 The Data Plane may send `state_guard` (`step_id`, `recorded_resources`) on a direct apply or destroy; the local engine and reviewed, saved-plan and plan strategies refuse it. After preparation, a stage `state-guard` records the step: passed without touching the backend when nothing was recorded, otherwise after `init` plus `show -json` in a scratch directory with the request's own bundle and backend. An empty state (no resources, no root outputs) puts the rollout into the existing approval gate with a subject over the command digest, so approval, denial, cancellation and expiry behave as for reviewed pipelines. Kept separate from `Execute` on purpose: checking between `init` and the apply claim would save one `init` but move a hold into the function whose error mapping decides `apply_outcome_unknown`. The stage records its result once (a re-run after a restart must not reset an approval), exists only in commands that carry the field (in-flight rollouts replay unchanged), and the direct apply returns at once for a stopped rollout. The engine does not check its own capability list for the guard: `state.guard.v1` is the registration's statement for the Data Plane, kept in the site configuration so the exported catalogue carries it. After the final review: a `state_guard` without `recorded_resources` is refused instead of reading as "nothing recorded" (`*bool`), the stage checks the phase before touching the backend, and `step_id` stays on the wire although the builtin always names it `state-guard`: recipes may name the step, and adding a field later would meet strict decoding on agents in the field.
+
+## Native chart verification in CI (2026-12-04)
+
+Normal CI, the Runner image release gate and standalone chart publication run
+one native chart suite against their own candidate checkout. Compare legacy
+renders against the pre-native parent `d583b84c8a47d6778729178ec6ef6578506d1bc3`.
+Align only `version` and `appVersion` in a temporary chart so the comparison
+includes complete resource names, labels and specs. Confirm the native worker
+image uses the candidate `appVersion` separately.
