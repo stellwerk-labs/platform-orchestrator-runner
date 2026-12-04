@@ -85,3 +85,5 @@ The frozen chart and rc.7 both lock the NATS chart at `2.14.0`.
 A newer publisher can check out a candidate with an older test wrapper. The
 publisher can satisfy that wrapper's baseline contract without changing the
 checkout or relaxing the original legacy resource comparison.
+
+- Runner's recursive `prepare-integration-tests` Make forwards a caller-supplied build prefix to the image recipe. Image tagging, Compose preparation and test execution each have their own untouched commands.

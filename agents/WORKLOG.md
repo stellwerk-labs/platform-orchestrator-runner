@@ -135,3 +135,5 @@ images to rc.1 passes their equality assertion but fails the publisher's
 appVersion check. The release guard suite passed 15 tests, and ShellCheck,
 workflow dependency assertions, and whitespace checks passed. See Decisions
 and Learnings for the workflow and candidate boundary.
+
+- Added the optional Runner local image-build wrapper entry point. Compared default and prefixed recursive `make -n test-integration` output with the same candidate version. See DECISIONS and LEARNINGS.

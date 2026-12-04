@@ -118,3 +118,5 @@ candidate's source independently of the workflow revision. Stage the fixed
 pre-native source with its own NATS lock, use Helm packaging to align release
 metadata, and give the candidate's existing wrapper the extracted chart. Check
 the rendered native worker and init images against the candidate appVersion.
+
+- Runner integration tests can supply `RUNNER_IMAGE_BUILD_PREFIX` for the one local `buildx build --load` recipe. The release rehearsal owns retries, deadlines and logs. Hosted CI and ordinary Make keep their existing Docker invocations.
