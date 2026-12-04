@@ -124,3 +124,14 @@ existing chart checks, Helm lint and actual rc.7 image rendering. Changing the
 bootstrap Job spec or the native image default makes the respective check fail.
 ShellCheck, workflow YAML checks and whitespace checks passed. The hosted jobs
 remain unexecuted. See Decisions and Learnings for the frozen fixture contract.
+
+## Runner native chart release compatibility (2026-12-04)
+
+Replayed the exact publisher shell step with Go `1.26.11` and Helm `4.3.0` on
+both the older `2584035` wrapper and the new `4312676` wrapper. All 4 legacy
+render comparisons and the rc.7 default image check passed. The older source
+still rejects a changed airgap bootstrap Job. Changing both older native
+images to rc.1 passes their equality assertion but fails the publisher's
+appVersion check. The release guard suite passed 15 tests, and ShellCheck,
+workflow dependency assertions, and whitespace checks passed. See Decisions
+and Learnings for the workflow and candidate boundary.

@@ -110,3 +110,11 @@ renders against the pre-native parent `d583b84c8a47d6778729178ec6ef6578506d1bc3`
 Align only `version` and `appVersion` in a temporary chart so the comparison
 includes complete resource names, labels and specs. Confirm the native worker
 image uses the candidate `appVersion` separately.
+
+## Native chart checks for dispatch candidates (2026-12-04)
+
+The publisher owns the frozen chart baseline because a dispatch selects the
+candidate's source independently of the workflow revision. Stage the fixed
+pre-native source with its own NATS lock, use Helm packaging to align release
+metadata, and give the candidate's existing wrapper the extracted chart. Check
+the rendered native worker and init images against the candidate appVersion.

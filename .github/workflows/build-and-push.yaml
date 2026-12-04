@@ -304,7 +304,30 @@ jobs:
         run: bash scripts/chart-pod-placement_test.sh
 
       - name: Test native Runner chart mode
-        run: sh scripts/chart-native-mode_test.sh
+        run: |
+          set -euo pipefail
+          chart=charts/platform-orchestrator-kubernetes-agent-runner
+          scratch="$(mktemp -d "$RUNNER_TEMP/native-chart.XXXXXX")"
+          # Dispatch can test a commit whose wrapper requires a prepared baseline.
+          git archive d583b84c8a47d6778729178ec6ef6578506d1bc3 "$chart" | tar -xf - -C "$scratch"
+          helm dependency build "$scratch/$chart"
+          metadata="$(helm show chart "$chart")"
+          version="$(sed -n 's/^version: //p' <<< "$metadata")"
+          app_version="$(sed -n 's/^appVersion: //p' <<< "$metadata" | tr -d '"')"
+          [[ -n "$version" && -n "$app_version" ]]
+          helm package "$scratch/$chart" --version "$version" --app-version "$app_version" --destination "$scratch"
+          tar -xzf "$scratch/${chart##*/}-$version.tgz" -C "$scratch"
+          NATIVE_CHART_BASELINE="$scratch/${chart##*/}" GOWORK=off sh scripts/chart-native-mode_test.sh
+
+          images="$(helm template runner "$chart" --show-only templates/native-workers.yaml \
+            --set executionMode=native,native.configExistingSecret=runtime-config,native.privateFilesExistingSecret=runtime-private \
+            | sed -n 's/^[[:space:]]*image: "\([^"]*\)"$/\1/p')"
+          expected="ghcr.io/stellwerk-labs/platform-orchestrator-runner:$app_version"
+          if [[ "$images" != "$expected"$'\n'"$expected" ]]; then
+            printf 'Expected the native worker and init container to use %s, got:\n%s\n' "$expected" "$images" >&2
+            exit 1
+          fi
+          printf 'Native worker and init container image: %s\n' "$expected"
 
   stable-release:
     if: github.repository == 'stellwerk-labs/platform-orchestrator-runner' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-rc.')

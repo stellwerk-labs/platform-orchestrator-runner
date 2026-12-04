@@ -79,3 +79,9 @@ The protected NATS bootstrap Job name hashes the chart version, NATS config
 and image. Align the chart version before rendering. Dropping whole fields or
 normalizing resource names after rendering weakens the bootstrap comparison.
 The frozen chart and rc.7 both lock the NATS chart at `2.14.0`.
+
+## Dispatch workflow and candidate source (2026-12-04)
+
+A newer publisher can check out a candidate with an older test wrapper. The
+publisher can satisfy that wrapper's baseline contract without changing the
+checkout or relaxing the original legacy resource comparison.
