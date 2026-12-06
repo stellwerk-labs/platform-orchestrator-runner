@@ -329,7 +329,7 @@ jobs:
           jq -e '.commits | type == "array" and length < 2048 and all(.[]; .message | type == "string")' "$GITHUB_EVENT_PATH" >/dev/null
           jq -c '.commits' "$GITHUB_EVENT_PATH" |
             run_commitlint --workdir /usr/local/lib --entrypoint node "$image" --input-type=module -e '
-              import { readFileSync } from "node:fs";
+              import { text } from "node:stream/consumers";
               import { format } from "@commitlint/format";
               import lint from "@commitlint/lint";
               import load from "@commitlint/load";
@@ -341,7 +341,7 @@ jobs:
                 ignores: config.ignores,
                 defaultIgnores: config.defaultIgnores,
               };
-              const commits = JSON.parse(readFileSync(0, "utf8"));
+              const commits = JSON.parse(await text(process.stdin));
               const results = await Promise.all(commits.map(({ message }) => lint(message, config.rules, options)));
               const report = format({ results }, { color: false });
               if (report) console.log(report);
