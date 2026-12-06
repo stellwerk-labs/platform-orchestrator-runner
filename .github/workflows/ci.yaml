@@ -174,7 +174,55 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: wagoid/commitlint-github-action@v6.2.1
+          persist-credentials: false
+      - name: Lint commit messages
+        shell: bash
+        run: |
+          before=$(jq -er '.before | select(test("^[a-f0-9]{40}$"))' "$GITHUB_EVENT_PATH")
+          after=$(jq -er '.after | select(test("^[a-f0-9]{40}$"))' "$GITHUB_EVENT_PATH")
+          zero=0000000000000000000000000000000000000000
+          if [[ "$after" == "$zero" ]]; then
+            echo "Commit lint requires a push with a head commit" >&2
+            exit 1
+          fi
+
+          image='docker.io/commitlint/commitlint:21.3.0@sha256:62fd292ea9765218ae76b2db37d61d58b97ed11f1e15bc75d5419376e051ac5a'
+          run_commitlint() {
+            docker run --rm -i --network none --read-only --cap-drop ALL \
+              --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+              --mount "type=bind,source=$PWD/commitlint.config.mjs,target=/config/commitlint.config.mjs,readonly" \
+              "$@"
+          }
+
+          if [[ "$before" != "$zero" ]]; then
+            run_commitlint --mount "type=bind,source=$PWD/.git,target=/checkout,readonly" \
+              --workdir /checkout "$image" \
+              --config /config/commitlint.config.mjs --from "$before" --to "$after"
+            exit
+          fi
+
+          # The push event caps the new-branch commit array at 2048 entries.
+          jq -e '.commits | type == "array" and length < 2048 and all(.[]; .message | type == "string")' "$GITHUB_EVENT_PATH" >/dev/null
+          jq -c '.commits' "$GITHUB_EVENT_PATH" |
+            run_commitlint --workdir /usr/local/lib --entrypoint node "$image" --input-type=module -e '
+              import { text } from "node:stream/consumers";
+              import { format } from "@commitlint/format";
+              import lint from "@commitlint/lint";
+              import load from "@commitlint/load";
+
+              const config = await load({}, { file: "/config/commitlint.config.mjs" });
+              const options = {
+                parserOpts: config.parserPreset?.parserOpts,
+                plugins: config.plugins,
+                ignores: config.ignores,
+                defaultIgnores: config.defaultIgnores,
+              };
+              const commits = JSON.parse(await text(process.stdin));
+              const results = await Promise.all(commits.map(({ message }) => lint(message, config.rules, options)));
+              const report = format({ results }, { color: false });
+              if (report) console.log(report);
+              process.exitCode = results.some(({ valid }) => !valid) ? 1 : 0;
+            '
 
   helm-validate:
     runs-on: ubuntu-latest
