@@ -61,12 +61,18 @@ func (e *Executor) validateSteps(selected []Step) error {
 	}
 	seen := make(map[string]bool, len(selected))
 	for _, step := range selected {
-		tool, exists := tools[step.ToolID]
+		tool, exists := e.SelectedTool(step.ToolID)
 		if seen[step.ID] || !identifier.MatchString(step.ID) || !json.Valid(step.Parameters) || !exists {
 			return errors.New("invalid rollout task")
 		}
 		seen[step.ID] = true
-		if e.validateTool(tool) != nil {
+		if IsCurlTool(step.ToolID) {
+			if _, err := ParseCurlParameters(step.Parameters); err != nil {
+				return err
+			}
+			continue
+		}
+		if !e.builtinManifestValidation(step.ToolID) && e.validateTool(tool) != nil {
 			return errors.New("local task unavailable")
 		}
 	}

@@ -14,7 +14,10 @@ func (e *Executor) RunStep(ctx context.Context, request Request, step Step, revi
 	if e.Validate(request, []Step{step}) != nil {
 		return steps.Result{}, errors.New("local task refused")
 	}
-	tool := e.selectedTool(step.ToolID)
+	if e.builtinManifestValidation(step.ToolID) {
+		return validateManifest(request.Manifest, step.Parameters)
+	}
+	tool, _ := e.SelectedTool(step.ToolID)
 	dir, err := e.workDirectory()
 	if err != nil {
 		return steps.Result{}, errors.New("local task unavailable")
@@ -35,13 +38,25 @@ func (e *Executor) RunStep(ctx context.Context, request Request, step Step, revi
 	return result, nil
 }
 
-func (e *Executor) selectedTool(id string) Tool {
+func (e *Executor) SelectedTool(id string) (Tool, bool) {
+	if IsCurlTool(id) {
+		if !contains(e.Capabilities, CurlCapability) {
+			return Tool{}, false
+		}
+		return curlTool(id), true
+	}
+	if id == ManifestValidationToolID {
+		if !e.builtinManifestValidation(id) {
+			return Tool{}, false
+		}
+		return Tool{ID: "validate-manifest", Phase: "pre_plan", Retry: "read_only", Definition: steps.Definition{Name: "Validate manifest", Version: "1"}}, true
+	}
 	for _, tool := range e.Tools {
 		if tool.ID == id {
-			return tool
+			return tool, true
 		}
 	}
-	return Tool{}
+	return Tool{}, false
 }
 
 func taskInputs(dir string, manifest []byte, phase string, review, outputs []byte) (map[string]steps.Input, error) {

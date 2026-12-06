@@ -20,6 +20,7 @@ require (
 	github.com/sethvargo/go-envconfig v1.3.0
 	github.com/stellwerk-labs/golib/hmessaging v1.1.2-0.20261123084530-ff4e1d13b358
 	github.com/stellwerk-labs/golib/hnats v1.1.1
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/mock v0.6.0
 	golang.org/x/crypto v0.57.0
@@ -128,7 +129,6 @@ require (
 	github.com/puzpuzpuz/xsync/v3 v3.5.1 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/robfig/cron/v3 v3.0.1 // indirect
-	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/secure-systems-lab/go-securesystemslib v0.10.0 // indirect
 	github.com/shirou/gopsutil/v4 v4.26.2 // indirect
 	github.com/speakeasy-api/jsonpath v0.6.3 // indirect

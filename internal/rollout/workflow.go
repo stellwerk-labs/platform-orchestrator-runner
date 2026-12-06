@@ -412,11 +412,7 @@ func (e *Engine) commandInTransaction(ctx context.Context, tx *sql.Tx, id string
 func (e *Engine) toolForStep(command Command, id string) (rolloutexec.Tool, bool) {
 	for _, step := range command.Steps {
 		if step.ID == id {
-			for _, tool := range e.executor.Tools {
-				if tool.ID == step.ToolID {
-					return tool, true
-				}
-			}
+			return e.executor.SelectedTool(step.ToolID)
 		}
 	}
 	return rolloutexec.Tool{}, false

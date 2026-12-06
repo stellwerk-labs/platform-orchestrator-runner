@@ -68,6 +68,21 @@ supports Kubernetes, S3, GCS and AzureRM. The explicit inline Kubernetes backend
 profile is described in `native-kubernetes-backend.md`; it is not required for all
 backends. Replace/remove the example Kubernetes path according to the real profile.
 
+## Built-in recipe tools
+
+The example Native Runner profiles announce `manifest.validate.v1`. The built-in
+`validate-manifest` task checks the captured DeploymentManifest against the
+embedded schema before OpenTofu runs. Accepted commands that name a legacy
+installed validator keep their original signed execution contract.
+
+An operator can opt into `pipeline.curl.v1` through a catalogue update. This
+gives authorized recipe authors access to the agent's HTTP(S) egress. A recipe
+can send captured manifest values and, after Apply, deployment outputs to the
+destination it selects. Each call has a signed, durable attempt claim. An
+interrupted call records an unknown outcome and is not sent again. This tool
+never provides deployment tokens, provider environments, or signing keys as
+context.
+
 ## State guard
 
 The state guard is a step built into the agent, not an installed tool. The Data

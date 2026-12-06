@@ -57,6 +57,9 @@ func (e *Engine) taskInputs(ctx context.Context, id string) ([]byte, []byte, err
 }
 
 func (e *Engine) task(ctx context.Context, command Command, step rolloutexec.Step, tool rolloutexec.Tool, review, outputs []byte) error {
+	if rolloutexec.IsCurlTool(step.ToolID) {
+		return e.runCurlTask(ctx, command, step, tool, outputs)
+	}
 	pending, err := e.pendingTask(ctx, command.ID, step.ID, tool)
 	if err != nil || !pending {
 		if command.Version == NativePipelineVersion && tool.Phase == "post_apply" {
@@ -80,9 +83,9 @@ func (e *Engine) task(ctx context.Context, command Command, step rolloutexec.Ste
 	}
 	switch result.Decision {
 	case "allow":
-		return e.recordStep(ctx, command.ID, StepResult{ID: step.ID, Phase: tool.Phase, Status: "ok", Outcome: taskOutcome(step, tool, "allow")})
+		return e.recordStep(ctx, command.ID, StepResult{ID: step.ID, Phase: tool.Phase, Status: "ok", Outcome: taskOutcome(tool, "allow")})
 	case "deny":
-		if err = e.recordStep(ctx, command.ID, StepResult{ID: step.ID, Phase: tool.Phase, Status: "denied", Code: "check_denied", Outcome: taskOutcome(step, tool, "deny")}); err != nil {
+		if err = e.recordStep(ctx, command.ID, StepResult{ID: step.ID, Phase: tool.Phase, Status: "denied", Code: "check_denied", Outcome: taskOutcome(tool, "deny")}); err != nil {
 			return err
 		}
 		return refused("check_denied")
@@ -165,28 +168,31 @@ func (e *Engine) recordStep(ctx context.Context, id string, result StepResult) e
 	if terminal(p.Phase) {
 		return refused("rollout_stopped")
 	}
-	matched := false
-	for i := range p.Steps {
-		if p.Steps[i].ID == result.ID {
-			p.Steps[i], matched = result, true
-		}
-	}
-	if !matched {
-		p.Steps = append(p.Steps, result)
-	}
+	setStepResult(&p, result)
 	if result.Status == "ok" {
 		if _, err = tx.ExecContext(ctx, `UPDATE rollout_effects SET status='done' WHERE rollout=$1 AND step=$2`, id, "task:"+result.ID); err != nil {
 			return err
 		}
 	}
+
 	if err = saveProgress(ctx, tx, &p); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
+func setStepResult(p *Progress, result StepResult) {
+	for i := range p.Steps {
+		if p.Steps[i].ID == result.ID {
+			p.Steps[i] = result
+			return
+		}
+	}
+	p.Steps = append(p.Steps, result)
+}
+
 // Outcome text describes the frozen trusted tool, never arbitrary process output.
-func taskOutcome(step rolloutexec.Step, tool rolloutexec.Tool, verdict string) *StepOutcome {
+func taskOutcome(tool rolloutexec.Tool, verdict string) *StepOutcome {
 	meaning := "Task completed"
 	if tool.Phase == "pre_plan" {
 		meaning = "Preparation check passed"
@@ -197,5 +203,5 @@ func taskOutcome(step rolloutexec.Step, tool rolloutexec.Tool, verdict string) *
 	if verdict == "deny" {
 		meaning = "Plan was denied by this check"
 	}
-	return &StepOutcome{Verdict: verdict, Meaning: meaning, ToolID: step.ToolID, ToolName: tool.Definition.Name, ToolVersion: tool.Definition.Version}
+	return &StepOutcome{Verdict: verdict, Meaning: meaning, ToolID: tool.ID, ToolName: tool.Definition.Name, ToolVersion: tool.Definition.Version}
 }

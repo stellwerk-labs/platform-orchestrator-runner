@@ -201,6 +201,14 @@ func (e *Engine) savedApply(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	for _, step := range command.Steps {
+		if step.ToolID == rolloutexec.CurlPreDeploy {
+			tool, _ := e.toolForStep(command, step.ID)
+			if err = e.runCurlTask(ctx, command, step, tool, nil); err != nil {
+				return err
+			}
+		}
+	}
 	outcome, err := e.executor.ApplySavedFrom(ctx, command.Request, material.Request, material.Ciphertext, material.Digest, func() error {
 		if e.config.Postgres != nil && ctx.Err() != nil {
 			return ctx.Err()

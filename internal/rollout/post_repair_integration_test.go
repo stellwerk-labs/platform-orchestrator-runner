@@ -213,6 +213,9 @@ func TestPostgresNativePostExpiryAfterCommittedApplyPausesOnlySafeWork(t *testin
 			marker := filepath.Join(t.TempDir(), "never-started")
 			if retry != "none" {
 				addTask(t, f, "post_apply", retry, fmt.Sprintf("import pathlib;pathlib.Path(%q).write_text('unexpected')", marker))
+				// An ordinary installed executable with this name does not get the
+				// exemption for the built-in curl wire ID.
+				f.config.Executor.Tools[0].ID, f.command.Steps[0].ToolID = "curl", "curl"
 			}
 			openPostgresFixture(t, f)
 			f.command.ExpiresAt = time.Now().UTC().Add(3 * time.Second)

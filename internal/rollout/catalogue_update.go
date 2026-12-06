@@ -260,6 +260,10 @@ func catalogueSafeProgress(id, environment, strategy string, data []byte, applie
 		}
 		switch step.Status {
 		case "ok":
+		case "warning":
+			if step.Outcome == nil || step.Outcome.ToolID != curlToolName {
+				return false
+			}
 		case "failed", "denied":
 			if p.Phase == "completed" || step.Phase == "post_apply" {
 				return false

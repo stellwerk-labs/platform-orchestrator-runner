@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/rolloutexec"
@@ -187,22 +188,36 @@ func (e *Engine) enterNativePost(ctx context.Context, tx *sql.Tx, command Comman
 	if err := e.postApplyProof(ctx, tx, command, *p); err != nil {
 		return time.Time{}, false, err
 	}
-	next, tool, err := e.nextPostStep(ctx, tx, command, *p)
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	if next == "" {
-		p.Phase, p.FailedStep, p.ErrorCode = "completed", "", ""
-		if _, err = tx.ExecContext(ctx, `DELETE FROM rollout_environments WHERE rollout=$1`, command.ID); err != nil {
+	for {
+		next, tool, err := e.nextPostStep(ctx, tx, command, *p)
+		if err != nil {
 			return time.Time{}, false, err
 		}
-		return bookkeeping, false, saveProgress(ctx, tx, p)
-	}
-	deadline, err := postDeadline(command, *p, time.Now())
-	if err != nil {
+		if next == "" {
+			p.Phase, p.FailedStep, p.ErrorCode = "completed", "", ""
+			if _, err = tx.ExecContext(ctx, `DELETE FROM rollout_environments WHERE rollout=$1`, command.ID); err != nil {
+				return time.Time{}, false, err
+			}
+			return bookkeeping, false, saveProgress(ctx, tx, p)
+		}
+		deadline, err := postDeadline(command, *p, time.Now())
+		if err == nil {
+			p.Phase, p.ErrorCode = "post_tasks", ""
+			return deadline, true, saveProgress(ctx, tx, p)
+		}
 		var code *Error
 		if !errors.As(err, &code) || code.Code == "execution_limits_refused" {
 			return time.Time{}, false, err
+		}
+		if slices.ContainsFunc(command.Steps, func(step rolloutexec.Step) bool {
+			return step.ID == next && step.ToolID == rolloutexec.CurlPostDeploy
+		}) {
+			outcome, err := settleCurlEffect(ctx, tx, command.ID, curlResult(next, tool.Phase, "curl_not_sent", false))
+			if err != nil {
+				return time.Time{}, false, err
+			}
+			setStepResult(p, outcome)
+			continue
 		}
 		if tool.Retry != "receipt" && tool.Retry != "read_only" {
 			return time.Time{}, false, refused("effects_require_reconciliation")
@@ -210,14 +225,12 @@ func (e *Engine) enterNativePost(ctx context.Context, tx *sql.Tx, command Comman
 		p.Phase, p.FailedStep, p.ErrorCode = "post_failed", next, code.Code
 		return bookkeeping, false, saveProgress(ctx, tx, p)
 	}
-	p.Phase, p.ErrorCode = "post_tasks", ""
-	return deadline, true, saveProgress(ctx, tx, p)
 }
 
 func (e *Engine) nextPostStep(ctx context.Context, tx *sql.Tx, command Command, p Progress) (string, rolloutexec.Tool, error) {
 	for _, step := range command.Steps {
 		tool, ok := e.toolForStep(command, step.ID)
-		if !ok || tool.Phase != "post_apply" || successfulStep(p, step.ID) {
+		if !ok || tool.Phase != "post_apply" || settledPostStep(p, step.ID) {
 			continue
 		}
 		var done bool
@@ -231,9 +244,9 @@ func (e *Engine) nextPostStep(ctx context.Context, tx *sql.Tx, command Command, 
 	return "", rolloutexec.Tool{}, nil
 }
 
-func successfulStep(p Progress, id string) bool {
+func settledPostStep(p Progress, id string) bool {
 	for _, result := range p.Steps {
-		if result.ID == id && result.Status == "ok" {
+		if result.ID == id && (result.Status == "ok" || result.Status == "warning" && result.Outcome != nil && result.Outcome.ToolID == curlToolName) {
 			return true
 		}
 	}
@@ -290,7 +303,13 @@ func (e *Engine) nativePostTasks(ctx context.Context, id string) error {
 		if p.Phase != "post_tasks" {
 			return refused("post_authority_refused")
 		}
-		if successfulStep(p, step.ID) {
+		if settledPostStep(p, step.ID) {
+			continue
+		}
+		if rolloutexec.IsCurlTool(step.ToolID) {
+			if err = e.runCurlTask(ctx, command, step, tool, outputs); err != nil {
+				return err
+			}
 			continue
 		}
 		if failure := postTaskDeadline(ctx, tool, step.ID); failure != nil {

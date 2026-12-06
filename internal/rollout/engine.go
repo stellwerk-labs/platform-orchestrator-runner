@@ -248,6 +248,12 @@ func (e *Engine) validatePolicy(command Command) error {
 	if err := e.validateCost(command); err != nil {
 		return err
 	}
+	for _, step := range command.Steps {
+		if rolloutexec.IsCurlTool(step.ToolID) && (command.Version != NativePipelineVersion || command.Recipe == nil ||
+			!slices.Contains(command.RequiredCapabilities, rolloutexec.CurlCapability)) {
+			return refused("steps_refused")
+		}
+	}
 	if err := e.validateStrategy(command); err != nil {
 		return err
 	}
