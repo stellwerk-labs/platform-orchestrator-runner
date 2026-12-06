@@ -11,15 +11,16 @@ It is responsible for:
 
 ## Deployment Pipelines availability (RC)
 
-Deployment Pipelines are an RC feature in [v3.4.0-rc.7](docs/releases/v3.4.0-rc.7.md),
+Deployment Pipelines are an RC feature in [v3.4.0-rc.8](docs/releases/v3.4.0-rc.8.md),
 part of the coordinated Pipeline release candidate. The current stable release
 from `main` does not include Pipelines. Use the matching RC services and clients
 when following Pipeline documentation.
 
 Upgrading alone does not activate Native execution or change existing deployment
 behavior. On an explicitly enabled Pipeline installation, the built-in **Apply**
-default runs Apply directly, with no additional Plan, approval, pre-deployment or
-post-deployment steps. Planning remains an explicit action or part of a selected
+default runs Apply directly, with no additional Plan or post-deployment steps.
+On agents announcing `state.guard.v1`, its state guard can hold unexpectedly
+empty state for an authorized decision. Planning remains an explicit action or part of a selected
 recipe. Publishing a recipe alone does not change any default; an authorized
 operator must select it or update deployment-use policy.
 
@@ -58,7 +59,7 @@ push a matching `chart-v<version>` tag. The release workflow builds the locked
 protected-side NATS dependency, packages the chart, and publishes it to
 `ghcr.io/stellwerk-labs/charts/platform-orchestrator-kubernetes-agent-runner`.
 
-For the Pipeline RC, use chart `0.5.0-rc.7` with Runner image `v3.4.0-rc.7`
+For the Pipeline RC, use chart `0.5.0-rc.8` with Runner image `v3.4.0-rc.8`
 explicitly selected. Native mode is opt-in; do not rely on a historical default
 image tag to enable the RC.
 Runner `v*.*.*` tags do not trigger the chart publisher.
