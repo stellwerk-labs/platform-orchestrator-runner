@@ -17,10 +17,10 @@ require (
 	github.com/nats-io/nats.go v1.52.0
 	github.com/oapi-codegen/runtime v1.4.0
 	github.com/pkg/errors v0.9.1
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/sethvargo/go-envconfig v1.3.0
 	github.com/stellwerk-labs/golib/hmessaging v1.1.2-0.20261123084530-ff4e1d13b358
 	github.com/stellwerk-labs/golib/hnats v1.1.1
-	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/mock v0.6.0
 	golang.org/x/crypto v0.57.0
