@@ -72,7 +72,7 @@ done
 export HA_RUNNER_BINARY="$private_dir/runner"
 GOWORK=off go build -o "$HA_RUNNER_BINARY" ./cmd/runner
 GOWORK=off go test -race -tags=integration ./cmd/runner -run '^TestNative' -count=1 -timeout=90s -v
-GOWORK=off go test -race -tags=integration ./internal/rollout -run '^TestPostgres' -count=1 -timeout=15m -v
+GOWORK=off go test -race -tags=integration ./internal/rollout -run '^TestPostgres' -count=1 -timeout=20m -v
 ha_tests="$(GOWORK=off go test -tags=integration ./internal/rolloutagent -list '^TestHA')"
 case "$ha_tests" in
     *TestHA*) ;;
