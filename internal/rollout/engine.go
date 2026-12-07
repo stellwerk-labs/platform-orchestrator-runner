@@ -203,7 +203,12 @@ func (e *Engine) Close(ctx context.Context) error {
 	}
 	done := make(chan error, 1)
 	go func() {
-		err := dbos.Shutdown(e.durable, time.Second)
+		shutdownTimeout := time.Second
+		if deadline, ok := ctx.Deadline(); ok && e.config.Postgres == nil {
+			// Closing the last SQLite connection may checkpoint and sync the WAL.
+			shutdownTimeout = max(shutdownTimeout, time.Until(deadline))
+		}
+		err := dbos.Shutdown(e.durable, shutdownTimeout)
 		if err == nil {
 			_ = e.db.Close()
 			err = e.lock.Close()
