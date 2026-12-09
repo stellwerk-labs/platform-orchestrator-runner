@@ -96,17 +96,62 @@ jobs:
           go test ./scripts/vendorcheck
           sh scripts/check-go-security.sh
 
+      - name: Prepare authenticated OpenTofu notice inputs
+        run: |
+          set -eu
+          umask 077
+          opentofu_work="$(mktemp -d "$RUNNER_TEMP/opentofu-notices.XXXXXX")"
+          sh scripts/prepare-opentofu.sh "$opentofu_work/build"
+          opentofu_go="$(GOTOOLCHAIN=go1.27.4 go env GOROOT)/bin/go"
+          OPENTOFU_GO="$opentofu_go" sh scripts/build-opentofu.sh "$opentofu_work/build/source" "$opentofu_work/tofu-amd64" amd64
+          OPENTOFU_GO="$opentofu_go" sh scripts/build-opentofu.sh "$opentofu_work/build/source" "$opentofu_work/tofu-arm64" arm64
+          printf 'OPENTOFU_BUILD_DIR=%s\nOPENTOFU_GO=%s\nOPENTOFU_BINARY_AMD64=%s\nOPENTOFU_BINARY_ARM64=%s\n' \
+            "$opentofu_work/build" "$opentofu_go" "$opentofu_work/tofu-amd64" "$opentofu_work/tofu-arm64" >> "$GITHUB_ENV"
+
       - name: Qualify complete production notices and fail-closed final copy
         run: |
           sh scripts/install-go-licenses.sh "$RUNNER_TEMP/notice-tools"
           export PATH="$RUNNER_TEMP/notice-tools:$PATH"
           python3 -B scripts/notices_test.py
 
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Install shipped OpenTofu and Infracost for native tests
+        run: |
+          set -eu
+          umask 077
+          test_tools="$(mktemp -d "$RUNNER_TEMP/pipeline-tools.XXXXXX")"
+          docker buildx build --target pipeline-test-export --output "type=local,dest=$test_tools" .
+          test -f "$test_tools/tofu"
+          test -f "$test_tools/infracost"
+          curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --max-time 120 \
+            https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_linux_amd64.zip -o "$test_tools/terraform.zip"
+          echo "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b  $test_tools/terraform.zip" | sha256sum -c -
+          unzip -q "$test_tools/terraform.zip" terraform -d "$test_tools"
+          rm "$test_tools/terraform.zip"
+          chmod 0755 "$test_tools/tofu" "$test_tools/infracost" "$test_tools/terraform"
+          "$test_tools/terraform" version
+          "$test_tools/tofu" version
+          "$test_tools/infracost" --version
+          printf '%s\n' "$test_tools" >> "$GITHUB_PATH"
+          printf 'INFRACOST_TEST_BINARY=%s\n' "$test_tools/infracost" >> "$GITHUB_ENV"
+
       - name: Run Go Tests
         run: GOFLAGS=-coverprofile=cover.out make test-unit
 
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - name: Qualify native pipeline delivery with real Gateway and NATS
+        timeout-minutes: 5
+        run: |
+          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
+          make test-agent-delivery-integration
+
+      - name: Qualify shared pipeline queue and worker fencing
+        timeout-minutes: 30
+        run: |
+          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
+          docker pull postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+          make test-rollout-ha-integration
 
       - name: Check shipped Runner and OpenTofu executables
         env:
@@ -226,9 +271,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.ref }}
+          fetch-depth: 0
+
+      - name: Install Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
 
       - name: Install Helm
-        uses: azure/setup-helm@v5
+        uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
         with:
           version: "4.3.0"
 
@@ -248,6 +299,35 @@ jobs:
 
       - name: Test runner gateway modes
         run: bash scripts/chart-gateway-modes_test.sh
+
+      - name: Test pod placement values
+        run: bash scripts/chart-pod-placement_test.sh
+
+      - name: Test native Runner chart mode
+        run: |
+          set -euo pipefail
+          chart=charts/platform-orchestrator-kubernetes-agent-runner
+          scratch="$(mktemp -d "$RUNNER_TEMP/native-chart.XXXXXX")"
+          # Dispatch can test a commit whose wrapper requires a prepared baseline.
+          git archive d583b84c8a47d6778729178ec6ef6578506d1bc3 "$chart" | tar -xf - -C "$scratch"
+          helm dependency build "$scratch/$chart"
+          metadata="$(helm show chart "$chart")"
+          version="$(sed -n 's/^version: //p' <<< "$metadata")"
+          app_version="$(sed -n 's/^appVersion: //p' <<< "$metadata" | tr -d '"')"
+          [[ -n "$version" && -n "$app_version" ]]
+          helm package "$scratch/$chart" --version "$version" --app-version "$app_version" --destination "$scratch"
+          tar -xzf "$scratch/${chart##*/}-$version.tgz" -C "$scratch"
+          NATIVE_CHART_BASELINE="$scratch/${chart##*/}" GOWORK=off sh scripts/chart-native-mode_test.sh
+
+          images="$(helm template runner "$chart" --show-only templates/native-workers.yaml \
+            --set executionMode=native,native.configExistingSecret=runtime-config,native.privateFilesExistingSecret=runtime-private \
+            | sed -n 's/^[[:space:]]*image: "\([^"]*\)"$/\1/p')"
+          expected="ghcr.io/stellwerk-labs/platform-orchestrator-runner:$app_version"
+          if [[ "$images" != "$expected"$'\n'"$expected" ]]; then
+            printf 'Expected the native worker and init container to use %s, got:\n%s\n' "$expected" "$images" >&2
+            exit 1
+          fi
+          printf 'Native worker and init container image: %s\n' "$expected"
 
   stable-release:
     if: github.repository == 'stellwerk-labs/platform-orchestrator-runner' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-rc.')

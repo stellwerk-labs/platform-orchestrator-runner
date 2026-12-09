@@ -3,17 +3,26 @@
 set -eu
 bundle="${1:?notice directory required}"
 test -d "$bundle" && test ! -L "$bundle"
-for required in application/LICENSE go/LICENSE go/PATENTS modules.txt target.txt manifest.sha256 opentofu/LICENSE opentofu/README.md opentofu/CHANGELOG.md opentofu/SOURCE.json infracost/LICENSE infracost/SOURCE-AVAILABILITY.txt infracost/corresponding-source.tar.gz infracost/SOURCE.json infracost/build/PATCHES.json infracost/build/go.mod infracost/build/go.sum infracost/modules.txt infracost/buildinfo.txt infracost/binary.sha256 infracost/infracost.spdx.json; do
+for required in application/LICENSE go/LICENSE go/PATENTS modules.txt target.txt manifest.sha256 opentofu/LICENSE opentofu/README.md opentofu/CHANGELOG.md opentofu/SOURCE.json opentofu/SOURCE-AVAILABILITY.txt opentofu/corresponding-source.tar.gz opentofu/build/BUILD.json opentofu/build/LICENSE opentofu/build/toolchain-input.json opentofu/build/go.mod opentofu/build/go.sum opentofu/build/build-opentofu.sh opentofu/go/LICENSE opentofu/go/PATENTS opentofu/dependencies/github.com/jmespath/go-jmespath/LICENSE opentofu/dependencies/github.com/jmespath/go-jmespath/APACHE-2.0.txt opentofu/modules.txt opentofu/buildinfo.txt opentofu/binary.sha256 opentofu/target.txt opentofu/licenses.csv infracost/LICENSE infracost/SOURCE-AVAILABILITY.txt infracost/corresponding-source.tar.gz infracost/SOURCE.json infracost/build/PATCHES.json infracost/build/go.mod infracost/build/go.sum infracost/modules.txt infracost/buildinfo.txt infracost/binary.sha256 infracost/infracost.spdx.json; do
   test -f "$bundle/$required" && test -s "$bundle/$required" && test ! -L "$bundle/$required"
 done
 test -z "$(find "$bundle" -type l -print)"
 test "$(sha256sum "$bundle/opentofu/LICENSE" | cut -d ' ' -f 1)" = 142b957651baf401646dd7f3d855cb7c4f6f0921d645faa27e7cb540bc33cf4c
-test "$(sha256sum "$bundle/opentofu/SOURCE.json" | cut -d ' ' -f 1)" = d9597c7f56434b3c4d8e364644b779e06eda53f8f1b4e226dc9fea3cadad513f
+test "$(sha256sum "$bundle/opentofu/dependencies/github.com/jmespath/go-jmespath/LICENSE" | cut -d ' ' -f 1)" = 03cfaf331a260694d06227a589cdd2b5fcfab474697b72e250736696c313655a
+test "$(sha256sum "$bundle/opentofu/dependencies/github.com/jmespath/go-jmespath/APACHE-2.0.txt" | cut -d ' ' -f 1)" = 1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40
+test "$(sha256sum "$bundle/opentofu/SOURCE.json" | cut -d ' ' -f 1)" = eb956b5d0884862c0e5446df7c64b06176c1dd9661d69980cf44433d70a6bf62
+test "$(sha256sum "$bundle/opentofu/build/BUILD.json" | cut -d ' ' -f 1)" = 1245f2205f5d4ad0ba2f6a761fe068e1b63168296b5eb8075eac511e646c20e9
+test "$(sha256sum "${OPENTOFU_BINARY:-/usr/local/bin/tofu}" | cut -d ' ' -f 1)" = "$(cat "$bundle/opentofu/binary.sha256")"
+target="$(cat "$bundle/target.txt")"
+case "$target" in linux/amd64|linux/arm64) ;; *) exit 1 ;; esac
+expected_source="$(awk -v key="\"$target\":" '$1 == key {gsub(/[\",]/,"",$2); print $2}' "$bundle/opentofu/SOURCE.json")"
+printf '%s\n' "$expected_source" | grep -Eq '^[0-9a-f]{64}$'
+test "$(sha256sum "$bundle/opentofu/corresponding-source.tar.gz" | cut -d ' ' -f 1)" = "$expected_source"
 test "$(sha256sum "$bundle/infracost/LICENSE" | cut -d ' ' -f 1)" = de34de041a08b4396b411d3c173132bbcafe902f90307cca5cc00aae00ae6bad
 test "$(sha256sum "${INFRACOST_BINARY:-/opt/runner/infracost}" | cut -d ' ' -f 1)" = "$(cat "$bundle/infracost/binary.sha256")"
-test "$(sha256sum "$bundle/infracost/SOURCE.json" | cut -d ' ' -f 1)" = 37c1d38e252d119b7b699a0dc5c84fb2c201d4e4c22666eaa94379e0a8c53edb
+test "$(sha256sum "$bundle/infracost/SOURCE.json" | cut -d ' ' -f 1)" = 1caf99fb15c3acaf83a33c111add0bde61fe6707b0f043c9a024fb4e8d7fd8f6
 test "$(sha256sum "$bundle/infracost/build/PATCHES.json" | cut -d ' ' -f 1)" = f0c32a6d28351445a97781315900291060f18961733808c17f12bd826e5f2c7a
-test "$(sha256sum "$bundle/infracost/corresponding-source.tar.gz" | cut -d ' ' -f 1)" = e7d5f42c25cccd860110a1eb80fcc094d5e0b0058c2432e558814695a57b38b4
+test "$(sha256sum "$bundle/infracost/corresponding-source.tar.gz" | cut -d ' ' -f 1)" = 6ff64a25ec2d962e0c8eb2b2dfef4a878b8e7ce17670090377ac496750a29c72
 work="$(mktemp -d)"
 trap 'rm -r -- "$work"' EXIT HUP INT TERM
 cd "$bundle"

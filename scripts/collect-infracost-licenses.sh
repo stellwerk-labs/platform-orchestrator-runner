@@ -14,5 +14,6 @@ work="$(mktemp -d)"
 trap 'rm -r -- "$work"' EXIT HUP INT TERM
 ignore=github.com/infracost/infracost
 (cd "$INFRACOST_BUILD_DIR/source"; export PATH="$go_binary_dir:$PATH" GOTOOLCHAIN=local GOMODCACHE="$INFRACOST_BUILD_DIR/modules" GOFLAGS="-mod=readonly"; go-licenses save ./cmd/infracost --ignore "$ignore" --save_path "$work/classified")
+find "$work/classified" -type d -name testdata -prune -exec rm -r -- {} +
 (unset GOOS GOARCH GOAMD64 GOARM64; go run "$root/scripts/noticecheck" infracost-archive "$work/classified" "$output/corresponding-source.tar.gz")
 (cd "$INFRACOST_BUILD_DIR/source"; export PATH="$go_binary_dir:$PATH" GOTOOLCHAIN=local GOMODCACHE="$INFRACOST_BUILD_DIR/modules" GOFLAGS="-mod=readonly"; go-licenses report ./cmd/infracost --ignore "$ignore") > "$output/licenses.csv"

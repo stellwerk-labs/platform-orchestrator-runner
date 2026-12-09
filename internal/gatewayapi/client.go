@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,10 +21,19 @@ import (
 
 const maxBundleBytes int64 = 64 << 20
 
+// A deployment Job re-posts its result for at most resultRetryBudget. The gateway publishes the
+// result under a stable message ID inside a 10 minute duplicate window, and DP applies a result once
+// per event ID, so a repeat after a lost response is harmless.
+const (
+	resultRetryBudget   = 2 * time.Minute
+	maxResultRetryDelay = 15 * time.Second
+)
+
 type ClientConfig struct {
 	BaseURL        string
 	OrganizationID string
 	RunnerID       string
+	RunnerUUID     string
 	PrivateKey     []byte
 	CAFile         string
 	ClientCertFile string
@@ -35,12 +45,18 @@ type Client struct {
 	baseURL        string
 	organizationID string
 	runnerID       string
+	runnerUUID     string
 	privateKey     []byte
 	httpClient     *http.Client
 	now            func() time.Time
+	// resultRetryDelay is the first pause of PostResultsRetrying; it doubles up to maxResultRetryDelay.
+	resultRetryDelay time.Duration
 }
 
 func NewClient(config ClientConfig) (*Client, error) {
+	if err := validateAgentUUID(config.RunnerID, config.RunnerUUID); err != nil {
+		return nil, err
+	}
 	parsed, err := url.Parse(strings.TrimRight(config.BaseURL, "/"))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return nil, errors.New("runner gateway URL must be an absolute HTTP or HTTPS URL")
@@ -59,9 +75,10 @@ func NewClient(config ClientConfig) (*Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = tlsConfig
 	return &Client{
-		baseURL: parsed.String(), organizationID: config.OrganizationID, runnerID: config.RunnerID,
+		baseURL: parsed.String(), organizationID: config.OrganizationID, runnerID: config.RunnerID, runnerUUID: config.RunnerUUID,
 		privateKey: append([]byte(nil), config.PrivateKey...),
 		httpClient: &http.Client{Transport: transport, Timeout: timeout}, now: time.Now,
+		resultRetryDelay: time.Second,
 	}, nil
 }
 
@@ -159,6 +176,11 @@ func (c *Client) PublishEvent(ctx context.Context, event hmessaging.EventEnvelop
 	if err != nil {
 		return err
 	}
+	return c.PublishEventBytes(ctx, contents)
+}
+
+// PublishEventBytes preserves a coordinator's durably frozen envelope.
+func (c *Client) PublishEventBytes(ctx context.Context, contents []byte) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.runnerURL("/events"), bytes.NewReader(contents))
 	if err != nil {
 		return err
@@ -195,19 +217,75 @@ func (c *Client) GetBundle(ctx context.Context, deploymentID, deploymentToken st
 	return contents, nil
 }
 
+// PostResults makes one attempt, so the outbox can spool a failed result at once.
 func (c *Client) PostResults(ctx context.Context, deploymentID, deploymentToken string, results any) error {
 	contents, err := json.Marshal(results)
 	if err != nil {
 		return err
 	}
-	target := c.runnerURL("/deployments/" + url.PathEscape(deploymentID) + "/results")
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(contents))
+	request, err := c.resultRequest(ctx, deploymentID, deploymentToken, contents)
 	if err != nil {
 		return err
 	}
+	return c.expectStatus(request, http.StatusAccepted, "persist deployment result")
+}
+
+// PostResultsRetrying is for Jobs without an outbox: it rides out a gateway that is restarting or
+// briefly cannot persist by repeating transport errors and 429/502/503/504 with exponential backoff,
+// for at most resultRetryBudget. Any other status and an untrusted certificate are final.
+func (c *Client) PostResultsRetrying(ctx context.Context, deploymentID, deploymentToken string, results any) error {
+	contents, err := json.Marshal(results)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, resultRetryBudget)
+	defer cancel()
+	delay := c.resultRetryDelay
+	for attempt := 1; ; attempt++ {
+		request, err := c.resultRequest(ctx, deploymentID, deploymentToken, contents)
+		if err != nil {
+			return err
+		}
+		err = c.expectStatus(request, http.StatusAccepted, "persist deployment result")
+		if err == nil || !retryableResultError(err) {
+			return err
+		}
+		slog.WarnContext(ctx, "runner gateway did not accept the deployment result; retrying", "attempt", attempt, "err", err)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+		delay = min(2*delay, maxResultRetryDelay)
+	}
+}
+
+func (c *Client) resultRequest(ctx context.Context, deploymentID, deploymentToken string, contents []byte) (*http.Request, error) {
+	target := c.runnerURL("/deployments/" + url.PathEscape(deploymentID) + "/results")
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(contents))
+	if err != nil {
+		return nil, err
+	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(DeploymentTokenHeader, deploymentToken)
-	return c.expectStatus(request, http.StatusAccepted, "persist deployment result")
+	return request, nil
+}
+
+// retryableResultError is true for transport failures (no HTTP status) and for statuses that mean
+// "try again": 429, and 502/503/504 from the gateway or its proxy. 400, 401 and 500 repeat
+// deterministically; a 403 can hide an unreachable DP authority, which the gateway must answer as 503.
+// A certificate the Runner does not trust stays untrusted, whether the gateway or a proxy presents it.
+func retryableResultError(err error) bool {
+	var status *HTTPStatusError
+	if !errors.As(err, &status) {
+		var untrusted *tls.CertificateVerificationError
+		return !errors.As(err, &untrusted)
+	}
+	switch status.StatusCode {
+	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return false
 }
 
 func (c *Client) PutLogs(ctx context.Context, environmentID, deploymentID, deploymentToken string, content io.Reader) error {
@@ -229,7 +307,7 @@ func (c *Client) authorizeAgent(request *http.Request) error {
 	if len(c.privateKey) == 0 {
 		return errors.New("runner private key is required for agent requests")
 	}
-	token, err := SignAgentToken(c.privateKey, c.organizationID, c.runnerID, c.now())
+	token, err := SignAgentToken(c.privateKey, c.organizationID, c.runnerID, c.runnerUUID, c.now())
 	if err != nil {
 		return err
 	}
@@ -250,6 +328,35 @@ func (c *Client) expectStatus(request *http.Request, expected int, operation str
 }
 
 func responseError(operation string, response *http.Response) error {
-	body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-	return fmt.Errorf("%s: gateway returned %s: %s", operation, response.Status, strings.TrimSpace(string(body)))
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
+	return fmt.Errorf("%s: %w", operation, &HTTPStatusError{StatusCode: response.StatusCode})
+}
+
+// GetRetainedPlanKey obtains the deployment-scoped private identity over the gateway.
+func (c *Client) GetRetainedPlanKey(ctx context.Context, deploymentID, token string) (string, error) {
+	target := c.runnerURL("/deployments/" + url.PathEscape(deploymentID) + "/retained-plan-key")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set(DeploymentTokenHeader, token)
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		return "", errors.New("retained plan key unavailable")
+	}
+	b, err := io.ReadAll(io.LimitReader(response.Body, 4097))
+	if err != nil || len(b) > 4096 {
+		return "", errors.New("invalid retained plan key response")
+	}
+	var body struct {
+		Identity string `json:"identity"`
+	}
+	if json.Unmarshal(b, &body) != nil || body.Identity == "" {
+		return "", errors.New("invalid retained plan key response")
+	}
+	return body.Identity, nil
 }
