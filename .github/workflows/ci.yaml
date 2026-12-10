@@ -12,6 +12,73 @@ env:
   DOCKER_BUILDKIT: "1"
 
 jobs:
+  native-kubernetes-backend:
+    name: Native Kubernetes state backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GOENV: 'off'
+      GOTOOLCHAIN: go1.26.11
+      GOWORK: 'off'
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.26.11'
+          cache: true
+      - name: Install checksum-pinned existing backend test tools
+        timeout-minutes: 5
+        run: |
+          set -eu
+          umask 077
+          tools="$RUNNER_TEMP/native-backend-tools"
+          mkdir -p "$tools"
+          curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --max-time 120 \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 -o "$tools/kind"
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $tools/kind" | sha256sum -c -
+          chmod 0755 "$tools/kind"
+          curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --max-time 120 \
+            https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_linux_amd64.zip -o "$tools/terraform.zip"
+          echo "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b  $tools/terraform.zip" | sha256sum -c -
+          unzip -q "$tools/terraform.zip" terraform -d "$tools"
+          rm "$tools/terraform.zip"
+          echo "$tools" >> "$GITHUB_PATH"
+      - name: Install the shipped OpenTofu
+        timeout-minutes: 10
+        run: |
+          set -eu
+          docker buildx build --target tofu-test-export --output "type=local,dest=$RUNNER_TEMP/native-backend-tools" .
+          chmod 0755 "$RUNNER_TEMP/native-backend-tools/tofu"
+          "$RUNNER_TEMP/native-backend-tools/tofu" version
+          terraform version
+      - name: Start an invocation-owned Kubernetes cluster
+        timeout-minutes: 5
+        run: |
+          set -eu
+          umask 077
+          cluster="native-backend-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          config="$RUNNER_TEMP/native-backend-admin.yaml"
+          echo "NATIVE_BACKEND_CLUSTER=$cluster" >> "$GITHUB_ENV"
+          echo "NATIVE_BACKEND_ADMIN_CONFIG=$config" >> "$GITHUB_ENV"
+          kind create cluster --name "$cluster" --kubeconfig "$config" --wait 90s \
+            --image kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+      - name: Qualify actual Terraform and OpenTofu backend execution
+        timeout-minutes: 10
+        run: |
+          make generate
+          make test-native-kubernetes-backend
+      - name: Remove only the invocation-owned cluster and admin credential
+        if: always()
+        run: |
+          set -eu
+          if [ -n "${NATIVE_BACKEND_CLUSTER:-}" ]; then
+            case "$NATIVE_BACKEND_CLUSTER" in native-backend-*) kind delete cluster --name "$NATIVE_BACKEND_CLUSTER" --kubeconfig "$RUNNER_TEMP/native-backend-admin.yaml";; *) exit 1;; esac
+          fi
+          rm -f "$RUNNER_TEMP/native-backend-admin.yaml"
+
   test-unit:
     runs-on: ubuntu-latest
     steps:
@@ -49,18 +116,75 @@ jobs:
           go test ./scripts/vendorcheck
           sh scripts/check-go-security.sh
 
+      - name: Prepare authenticated OpenTofu notice inputs
+        run: |
+          set -eu
+          umask 077
+          opentofu_work="$(mktemp -d "$RUNNER_TEMP/opentofu-notices.XXXXXX")"
+          sh scripts/prepare-opentofu.sh "$opentofu_work/build"
+          opentofu_go="$(GOTOOLCHAIN=go1.27.4 go env GOROOT)/bin/go"
+          OPENTOFU_GO="$opentofu_go" sh scripts/build-opentofu.sh "$opentofu_work/build/source" "$opentofu_work/tofu-amd64" amd64
+          OPENTOFU_GO="$opentofu_go" sh scripts/build-opentofu.sh "$opentofu_work/build/source" "$opentofu_work/tofu-arm64" arm64
+          printf 'OPENTOFU_BUILD_DIR=%s\nOPENTOFU_GO=%s\nOPENTOFU_BINARY_AMD64=%s\nOPENTOFU_BINARY_ARM64=%s\n' \
+            "$opentofu_work/build" "$opentofu_go" "$opentofu_work/tofu-amd64" "$opentofu_work/tofu-arm64" >> "$GITHUB_ENV"
+
       - name: Qualify complete production notices and fail-closed final copy
         run: |
           sh scripts/install-go-licenses.sh "$RUNNER_TEMP/notice-tools"
           export PATH="$RUNNER_TEMP/notice-tools:$PATH"
           python3 -B scripts/notices_test.py
 
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Install shipped OpenTofu and Infracost for native tests
+        run: |
+          set -eu
+          umask 077
+          test_tools="$(mktemp -d "$RUNNER_TEMP/pipeline-tools.XXXXXX")"
+          docker buildx build --target pipeline-test-export --output "type=local,dest=$test_tools" .
+          test -f "$test_tools/tofu"
+          test -f "$test_tools/infracost"
+          curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --max-time 120 \
+            https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_linux_amd64.zip -o "$test_tools/terraform.zip"
+          echo "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b  $test_tools/terraform.zip" | sha256sum -c -
+          unzip -q "$test_tools/terraform.zip" terraform -d "$test_tools"
+          rm "$test_tools/terraform.zip"
+          chmod 0755 "$test_tools/tofu" "$test_tools/infracost" "$test_tools/terraform"
+          "$test_tools/terraform" version
+          "$test_tools/tofu" version
+          "$test_tools/infracost" --version
+          printf '%s\n' "$test_tools" >> "$GITHUB_PATH"
+          printf 'INFRACOST_TEST_BINARY=%s\n' "$test_tools/infracost" >> "$GITHUB_ENV"
+
       - name: Run Go Tests
         run: |
           GOFLAGS=-coverprofile=cover.out make test-unit
 
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - name: Qualify native pipeline delivery with real Gateway and NATS
+        timeout-minutes: 5
+        run: |
+          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
+          make test-agent-delivery-integration
+
+      - name: Prove result delivery after a real apply when the result request is lost
+        timeout-minutes: 5
+        run: |
+          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
+          make test-result-delivery-integration
+
+      - name: Refuse unsupported native NATS custody mutation
+        timeout-minutes: 5
+        run: |
+          docker pull nats@sha256:d402af4147fc7ba334ecc45b1cb14a6f46f32ad6a36873fbd1a6a37ce42452dd
+          make test-unsupported-native-nats
+
+      - name: Qualify shared pipeline queue and worker fencing
+        timeout-minutes: 30
+        run: |
+          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
+          docker pull postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+          make test-rollout-ha-integration
 
       - name: Check shipped Runner and OpenTofu executables
         run: docker buildx build --no-cache-filter security --target final --build-arg RELEASE_VERSION=v3.3.1 --sbom=true --provenance=mode=max --output "type=oci,dest=$RUNNER_TEMP/runner-final-preflight.tar" .
@@ -174,7 +298,55 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: wagoid/commitlint-github-action@v6.2.1
+          persist-credentials: false
+      - name: Lint commit messages
+        shell: bash
+        run: |
+          before=$(jq -er '.before | select(test("^[a-f0-9]{40}$"))' "$GITHUB_EVENT_PATH")
+          after=$(jq -er '.after | select(test("^[a-f0-9]{40}$"))' "$GITHUB_EVENT_PATH")
+          zero=0000000000000000000000000000000000000000
+          if [[ "$after" == "$zero" ]]; then
+            echo "Commit lint requires a push with a head commit" >&2
+            exit 1
+          fi
+
+          image='docker.io/commitlint/commitlint:21.3.0@sha256:62fd292ea9765218ae76b2db37d61d58b97ed11f1e15bc75d5419376e051ac5a'
+          run_commitlint() {
+            docker run --rm -i --network none --read-only --cap-drop ALL \
+              --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+              --mount "type=bind,source=$PWD/commitlint.config.mjs,target=/config/commitlint.config.mjs,readonly" \
+              "$@"
+          }
+
+          if [[ "$before" != "$zero" ]]; then
+            run_commitlint --mount "type=bind,source=$PWD/.git,target=/checkout,readonly" \
+              --workdir /checkout "$image" \
+              --config /config/commitlint.config.mjs --from "$before" --to "$after"
+            exit
+          fi
+
+          # The push event caps the new-branch commit array at 2048 entries.
+          jq -e '.commits | type == "array" and length < 2048 and all(.[]; .message | type == "string")' "$GITHUB_EVENT_PATH" >/dev/null
+          jq -c '.commits' "$GITHUB_EVENT_PATH" |
+            run_commitlint --workdir /usr/local/lib --entrypoint node "$image" --input-type=module -e '
+              import { text } from "node:stream/consumers";
+              import { format } from "@commitlint/format";
+              import lint from "@commitlint/lint";
+              import load from "@commitlint/load";
+
+              const config = await load({}, { file: "/config/commitlint.config.mjs" });
+              const options = {
+                parserOpts: config.parserPreset?.parserOpts,
+                plugins: config.plugins,
+                ignores: config.ignores,
+                defaultIgnores: config.defaultIgnores,
+              };
+              const commits = JSON.parse(await text(process.stdin));
+              const results = await Promise.all(commits.map(({ message }) => lint(message, config.rules, options)));
+              const report = format({ results }, { color: false });
+              if (report) console.log(report);
+              process.exitCode = results.some(({ valid }) => !valid) ? 1 : 0;
+            '
 
   helm-validate:
     runs-on: ubuntu-latest
@@ -182,9 +354,16 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Install Go
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: go.mod
       
     - name: Install Helm
-      uses: azure/setup-helm@v5
+      uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
       with:
         version: '4.3.0'
 
@@ -206,5 +385,11 @@ jobs:
 
     - name: Test runner gateway modes
       run: bash scripts/chart-gateway-modes_test.sh
+
+    - name: Test pod placement values
+      run: bash scripts/chart-pod-placement_test.sh
+
+    - name: Test native Runner chart mode
+      run: sh scripts/chart-native-mode_test.sh
 
   

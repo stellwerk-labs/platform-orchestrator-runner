@@ -21,6 +21,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/stellwerk-labs/golib/hmessaging"
+	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/nativelogs"
 	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/natstransport"
 )
 
@@ -49,6 +50,8 @@ type ImportConfig struct {
 	PollInterval       time.Duration
 	MaxAttachmentBytes int64
 	ExpectedAttachment string
+	AuthoritativeOrg   string
+	NativeRunnerUUID   string
 }
 
 type Attachment struct {
@@ -133,6 +136,9 @@ func RunExporter(ctx context.Context, config ExportConfig) error {
 }
 
 func RunImporter(ctx context.Context, config ImportConfig) error {
+	if err := validateNativeReverseConfig(config); err != nil {
+		return err
+	}
 	paths := []string{config.InputDir, config.ProcessedDir, config.LedgerPath, config.VerifyKey}
 	if config.QuarantineDir != "" {
 		paths = append(paths, config.QuarantineDir)
@@ -190,6 +196,9 @@ func RunImporter(ctx context.Context, config ImportConfig) error {
 }
 
 func importAvailable(ctx context.Context, config ImportConfig, publicKey ed25519.PublicKey, connection *nats.Conn, publisher *natstransport.Publisher, processed map[string]struct{}) error {
+	if err := validateNativeReverseConfig(config); err != nil {
+		return err
+	}
 	if config.MaxAttachmentBytes <= 0 {
 		config.MaxAttachmentBytes = 16 * 1024 * 1024
 	}
@@ -236,6 +245,13 @@ func importAvailable(ctx context.Context, config ImportConfig, publicKey ed25519
 			}
 			continue
 		}
+		message, err := canonicalImportedMessage(config, frame.Message)
+		if err != nil {
+			if quarantineErr := quarantine(config, path, entry.Name(), err); quarantineErr != nil {
+				return quarantineErr
+			}
+			continue
+		}
 		if err := validateAttachmentInvariant(config.ExpectedAttachment, frame.Message, frame.Attachment); err != nil {
 			if quarantineErr := quarantine(config, path, entry.Name(), err); quarantineErr != nil {
 				return quarantineErr
@@ -253,14 +269,14 @@ func importAvailable(ctx context.Context, config ImportConfig, publicKey ed25519
 				return err
 			}
 		}
-		if _, exists := processed[frame.Message.ID]; !exists {
-			if err := publisher.Publish(ctx, frame.Message); err != nil {
+		if _, exists := processed[message.ID]; !exists {
+			if err := publisher.Publish(ctx, message); err != nil {
 				return err
 			}
-			if err := appendProcessed(config.LedgerPath, frame.Message.ID); err != nil {
+			if err := appendProcessed(config.LedgerPath, message.ID); err != nil {
 				return err
 			}
-			processed[frame.Message.ID] = struct{}{}
+			processed[message.ID] = struct{}{}
 		}
 		if err := moveDurably(path, filepath.Join(config.ProcessedDir, entry.Name())); err != nil {
 			return err
@@ -276,6 +292,9 @@ func maxFrameBytes(maxAttachmentBytes int64) int64 {
 }
 
 func validateAttachmentInvariant(expected string, message hmessaging.Message, attachment *Attachment) error {
+	if err := validateNativeLogAttachment(expected, message, attachment); err != nil {
+		return err
+	}
 	if expected == "" {
 		return nil
 	}
@@ -319,7 +338,11 @@ func loadAttachment(connection *nats.Conn, config ExportConfig, message hmessagi
 	if int64(len(data)) > config.MaxAttachmentBytes {
 		return nil, fmt.Errorf("object attachment %s/%s exceeds %d bytes", bucket, key, config.MaxAttachmentBytes)
 	}
-	return &Attachment{Bucket: bucket, Key: key, Data: data, PayloadSHA256: payloadHash(data)}, nil
+	attachment := &Attachment{Bucket: bucket, Key: key, Data: data, PayloadSHA256: payloadHash(data)}
+	if err := validateNativeLogAttachment(config.AttachObject, message, attachment); err != nil {
+		return nil, err
+	}
+	return attachment, nil
 }
 
 func attachmentReference(config ExportConfig, message hmessaging.Message) (string, string, bool, error) {
@@ -348,6 +371,13 @@ func attachmentReference(config ExportConfig, message hmessaging.Message) (strin
 		if event.Type != "log-object-ready" {
 			return "", "", false, nil
 		}
+		if nativeLogFrame(message, nil) {
+			d, err := nativelogs.VerifyReadyMessage(message)
+			if err != nil {
+				return "", "", false, err
+			}
+			return nativelogs.Bucket, d.ObjectKey, true, nil
+		}
 		var reference struct {
 			Bucket string `json:"bucket"`
 			Key    string `json:"key"`
@@ -371,6 +401,9 @@ func storeAttachment(connection *nats.Conn, attachment Attachment) error {
 	}
 	if attachment.PayloadSHA256 != payloadHash(attachment.Data) {
 		return errors.New("attachment payload checksum mismatch")
+	}
+	if strings.Contains(attachment.Key, "/native/") {
+		return storeNativeAttachment(connection, attachment)
 	}
 	js, err := connection.JetStream()
 	if err != nil {

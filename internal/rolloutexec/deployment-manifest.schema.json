@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/DeploymentManifest",
+  "$defs": {
+    "ResourceClass": {
+      "description": "A resource class requested by the resource graph. 'default' is the default value.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$",
+      "x-pattern-error": "resource class must be a valid identifier of alphanumerics and hyphens",
+      "example": "classic"
+    },
+    "ResourceId": {
+      "description": "A specific resource id requested by the resource graph",
+      "type": "string",
+      "example": "standard.common-postgres",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]+(?:-+[a-z0-9]+)*(?:\\.[a-z0-9]+(?:-+[a-z0-9]+)*)*$",
+      "x-pattern-error": "resource id must be a valid resource id with one or more dot-separated parts of lowercase alphanumerics and hyphens"
+    },
+    "DeploymentManifest": {
+      "type": "object",
+      "description": "The manifest associated with a deployment",
+      "required": [
+        "workloads"
+      ],
+      "properties": {
+        "workloads": {
+          "description": "The set of workloads in the environment.",
+          "type": "object",
+          "maxItems": 100,
+          "additionalProperties": {
+            "$ref": "#/$defs/DeploymentManifestWorkload"
+          }
+        },
+        "shared": {
+          "description": "The set of named shared resources.",
+          "type": "object",
+          "maxItems": 100,
+          "additionalProperties": {
+            "$ref": "#/$defs/DeploymentManifestResource"
+          },
+          "x-go-type-skip-optional-pointer": true
+        }
+      }
+    },
+    "DeploymentManifestResource": {
+      "description": "A resource to provision as part of the deployment",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "description": "The resource type to provision",
+          "type": "string",
+          "example": "postgres",
+          "minLength": 2,
+          "maxLength": 63,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$",
+          "x-pattern-error": "type must be a valid resource type"
+        },
+        "class": {
+          "$ref": "#/$defs/ResourceClass"
+        },
+        "id": {
+          "$ref": "#/$defs/ResourceId"
+        },
+        "params": {
+          "description": "Optional parameters to pass to the resource provisioning.",
+          "type": "object",
+          "maxItems": 20,
+          "additionalProperties": true,
+          "x-go-type-skip-optional-pointer": true
+        }
+      }
+    },
+    "DeploymentManifestWorkload": {
+      "type": "object",
+      "properties": {
+        "resources": {
+          "type": "object",
+          "maxItems": 100,
+          "additionalProperties": {
+            "$ref": "#/$defs/DeploymentManifestResource"
+          },
+          "x-go-type-skip-optional-pointer": true
+        },
+        "outputs": {
+          "type": "object",
+          "maxItems": 100,
+          "additionalProperties": {
+            "type": "string"
+          },
+          "x-go-type-skip-optional-pointer": true
+        },
+        "variables": {
+          "type": "object",
+          "description": "Parameter variables is deprecated and will be removed in a future release. Please use outputs instead.",
+          "deprecated": true,
+          "maxItems": 100,
+          "additionalProperties": {
+            "type": "string"
+          },
+          "x-go-type-skip-optional-pointer": true,
+          "x-oapi-codegen-extra-tags": {
+            "yaml": "variables,omitempty"
+          }
+        }
+      }
+    }
+  }
+}

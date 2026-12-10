@@ -15,7 +15,7 @@ import (
 
 const infracostCommit = "aa7176706bc8fed866c8280213ca44cea70954f9"
 const infracostLicenseHash = "de34de041a08b4396b411d3c173132bbcafe902f90307cca5cc00aae00ae6bad"
-const infracostSourceHash = "37c1d38e252d119b7b699a0dc5c84fb2c201d4e4c22666eaa94379e0a8c53edb"
+const infracostSourceHash = "1caf99fb15c3acaf83a33c111add0bde61fe6707b0f043c9a024fb4e8d7fd8f6"
 const infracostBuildVersion = "v0.10.51+stellwerk.1"
 const infracostModulePath = "github.com/infracost/infracost"
 
@@ -357,8 +357,8 @@ type infracostDeclaration struct{ Version, File, SHA256, SPDX string }
 
 var infracostDeclaredLicenses = map[string]infracostDeclaration{}
 
-func infracostDeclaredSource(module *infracostModule) (infracostDeclaration, []byte, error) {
-	declaration, ok := infracostDeclaredLicenses[module.Path]
+func infracostDeclaredSource(declarations map[string]infracostDeclaration, module *infracostModule) (infracostDeclaration, []byte, error) {
+	declaration, ok := declarations[module.Path]
 	if !ok || module.Version != declaration.Version {
 		return declaration, nil, fmt.Errorf("undeclared inline dependency licence: %s", module.Path)
 	}
@@ -369,7 +369,7 @@ func infracostDeclaredSource(module *infracostModule) (infracostDeclaration, []b
 	return declaration, blob, nil
 }
 func infracostInlineLicense(pkg infracostPackage, files map[string][]byte) error {
-	_, _, err := infracostDeclaredSource(pkg.Module)
+	_, _, err := infracostDeclaredSource(infracostDeclaredLicenses, pkg.Module)
 	return err
 }
 func collectInfracostDeclarations(packages []infracostPackage, files map[string][]byte) error {
@@ -389,7 +389,7 @@ func collectInfracostDeclarations(packages []infracostPackage, files map[string]
 		if module == nil {
 			return fmt.Errorf("declared licence module missing")
 		}
-		declaration, blob, err := infracostDeclaredSource(module)
+		declaration, blob, err := infracostDeclaredSource(infracostDeclaredLicenses, module)
 		if err != nil {
 			return err
 		}

@@ -12,7 +12,7 @@ kubectl create secret generic runner-identity \
   --from-file=private-key.pem=runner_private_key.pem
 
 helm install runner oci://ghcr.io/stellwerk-labs/charts/platform-orchestrator-kubernetes-agent-runner \
-  --version 0.4.1 \
+  --version 0.5.0 \
   --set platformOrchestrator.orgId=my-org \
   --set platformOrchestrator.runnerId=my-runner \
   --set gateway.url=https://api.example.com/runner-gateway \
@@ -22,10 +22,10 @@ helm install runner oci://ghcr.io/stellwerk-labs/charts/platform-orchestrator-ku
 The matching public key must be registered in the Orchestrator's
 `kubernetes-agent` runner configuration.
 
-Chart `0.4.1` defaults to Runner `v3.3.1` image through
+Chart `0.5.0` defaults to the Runner `v3.4.0` image through
 `Chart.appVersion`. The empty `image.tag` default selects that version; an
 explicit `image.repository` or `image.tag` remains an operator override.
-Publish this chart only after the matching stable Runner image is qualified.
+Publish this chart only after the matching Runner release-candidate image is qualified.
 
 ## Edge mode
 
@@ -92,6 +92,16 @@ boundary through an approved secret-transfer procedure. Configure the diode
 relay resources separately for both directions. This mode is not qualified
 with a physical diode by the chart test suite.
 
+Native diode relays require `executionMode: native`, `platformOrchestrator.orgId`
+and canonical nonzero `airgap.runnerUuid`. The existing Native branch derives the
+`0-<UUID>` command/event routes and binds the central reverse importer to that
+organization/UUID and the provisioned site verification key. Both Native exporter
+durable names include that organization/UUID; remote durable names are unchanged. A supplied
+`diode.commandSubject` must equal the derived route. Remote mode retains its trusted
+legacy contract. See [Native diode ingress](../../docs/native-diode-ingress.md) for
+required launch settings, central-only broker access, the existing-exporter
+controlled cutover and the qualification limit.
+
 ## Requirements
 
 | Repository | Name | Version |
@@ -137,7 +147,7 @@ with a physical diode by the chart test suite.
 | gateway.url | string | `""` |  |
 | image.pullPolicy | string | `"IfNotPresent"` |  |
 | image.repository | string | `"ghcr.io/stellwerk-labs/platform-orchestrator-runner"` |  |
-| image.tag | string | `""` | Defaults to chart appVersion `v3.3.1`; set explicitly to override. |
+| image.tag | string | `""` | Defaults to chart appVersion `v3.4.0`; set explicitly to override. |
 | imagePullSecrets | list | `[]` |  |
 | jobsRbac.create | bool | `true` |  |
 | jobsRbac.namespace | string | `""` |  |
