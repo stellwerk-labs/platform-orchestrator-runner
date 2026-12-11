@@ -10,7 +10,7 @@ import (
 
 func noticeGoCommand(args ...string) (*exec.Cmd, error) {
 	resolve := exec.Command("go", "env", "GOROOT")
-	resolve.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.11", "GOWORK=off", "GOENV=off")
+	resolve.Env = append(os.Environ(), "GOTOOLCHAIN=go1.26.12", "GOWORK=off", "GOENV=off")
 	output, err := resolve.Output()
 	if err != nil {
 		return nil, fmt.Errorf("pinned go toolchain unavailable")
