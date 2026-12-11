@@ -1,13 +1,10 @@
 # Optional Native Runner deployment
 
-The final Deployment Pipelines RC targets
-[Runner `v3.4.0-rc.8`](releases/v3.4.0-rc.8.md), IAM `2.9.0-rc.4`, Control Plane
-`4.2.0-rc.4`, Data Plane `4.5.0-rc.7`, Console `1.8.0-rc.5` and `octl`
-`2.6.0-rc.3`. The target Core chart `0.13.0-rc.2` includes the matching Runner
-gateway. Install the set once its releases and artifacts are available.
+Use [Runner `v3.4.1`](releases/v3.4.1.md) with the matching stable platform
+components and Core chart once their releases and artifacts are available.
 
-Use Kubernetes Agent Runner chart `0.5.0-rc.8`. With `image.tag` empty, it
-selects Runner `v3.4.0-rc.8` through its `appVersion`. The chart
+Use Kubernetes Agent Runner chart `0.5.1`. With `image.tag` empty, it selects
+Runner `v3.4.1` through its `appVersion`. The chart
 defaults to the `remote` Job launcher. Set `executionMode: native` to select
 stable PostgreSQL worker slots. Adapt all placeholders in
 `examples/native/` before use. No database dependency, migration controller or

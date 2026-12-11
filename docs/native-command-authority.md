@@ -1,6 +1,6 @@
 # Native command authority
 
-Use [Runner `v3.4.0`](releases/v3.4.0.md) with the matching platform
+Use [Runner `v3.4.1`](releases/v3.4.1.md) with the matching platform
 components. Native execution requires operator activation.
 
 A Native pipeline command carries the accepted 7-field execution target: domain Runner ID, registration UUID, runtime, pipeline version, keyed tools digest, state backend discriminator and Core state-configuration digest. Command/request identity and UUID must match it. The local Engine checks its actual runtime, UUID, owned catalogue and existing backend validation. The Core state digest remains an opaque accepted reference, not a locally reconstructed private backend identity.

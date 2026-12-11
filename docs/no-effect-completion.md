@@ -1,6 +1,6 @@
 # Pipeline completion without a mutating claim
 
-Use [Runner `v3.4.0`](releases/v3.4.0.md) with the matching platform
+Use [Runner `v3.4.1`](releases/v3.4.1.md) with the matching platform
 components. Native execution requires operator activation.
 
 A terminal unsuccessful native pipeline can return an optional `no_effect_receipt` through the existing authenticated result callback. It contains protocol version `stellwerk.no-effect/v1`, SHA256 of the original signed command payload and `effect: not_started`. It contains no deployment credential, executable input or plan. DP must match the authenticated target and retained signed command, and use its own immutable captured predecessor before changing effective-state projection.
