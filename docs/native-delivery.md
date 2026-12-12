@@ -1,6 +1,6 @@
 # Native delivery custody
 
-Use [Runner `v3.4.0`](releases/v3.4.0.md) with the matching platform
+Use [Runner `v3.4.1`](releases/v3.4.1.md) with the matching platform
 components. Native execution requires operator activation.
 
 The Native Agent durably records each versioned delivery before its first publication. The encrypted record holds the exact progress envelope and optional deployment-result envelope, including event identity, timestamp and payload. It also binds the encrypted content to its event row. A transaction selects the stored command/event and current authoritative terminal revision; caller-supplied progress cannot authorize a result. Existing no-effect receipt checks remain in that transaction.

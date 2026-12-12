@@ -1,6 +1,6 @@
 # Updating a Native execution catalogue
 
-Use [Runner `v3.4.0`](releases/v3.4.0.md) with the matching platform
+Use [Runner `v3.4.1`](releases/v3.4.1.md) with the matching platform
 components. Native execution requires operator activation.
 
 Use `rollout-catalogue-update` when changing a Native site's private tool environment,

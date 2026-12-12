@@ -15,7 +15,7 @@ func TestOpentofuAcquisitionDirectoryDoesNotInheritParentModule(t *testing.T) {
 		t.Fatal(err)
 	}
 	parentMod := filepath.Join(parent, "go.mod")
-	before := []byte("module example.invalid/parent\n\ngo 1.26.11\n")
+	before := []byte("module example.invalid/parent\n\ngo 1.26.12\n")
 	if err := os.WriteFile(parentMod, before, 0600); err != nil {
 		t.Fatal(err)
 	}

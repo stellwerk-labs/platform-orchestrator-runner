@@ -1,6 +1,6 @@
 # Native Kubernetes state backend
 
-Use [Runner `v3.4.0`](releases/v3.4.0.md) with the matching platform
+Use [Runner `v3.4.1`](releases/v3.4.1.md) with the matching platform
 components. Native execution requires operator activation.
 
 Native PostgreSQL workers use an explicit, self-contained Kubernetes configuration for the state backend. Set the existing private `kubernetes_backend_config_path` to a regular file, at most `1 MiB`, with no world permissions. Configure the registered Runner's ordinary Kubernetes namespace separately. The local configuration selects cluster access; it does not replace the accepted namespace/state key in the compiled deployment.

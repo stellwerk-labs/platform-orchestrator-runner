@@ -166,7 +166,7 @@ func check(bundle, root, arch string) error {
 	if arch != "amd64" && arch != "arm64" {
 		return fmt.Errorf("unsupported target")
 	}
-	if runtime.Version() != "go1.26.11" {
+	if runtime.Version() != "go1.26.12" {
 		return fmt.Errorf("unexpected notice verifier compiler")
 	}
 	goCommand, err := noticeGoCommand()

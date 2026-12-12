@@ -14,7 +14,7 @@ RUN set -eu; \
     --gpg-key-id E3E6E43D84CB852EADB0051D0C0AF313E5FD9F80 \
     --install-path /legacy --symlink-path -
 
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:f473c015711368d851c672cbbffac9492ca04923772cac4ca142e41a1c18f183 AS builder
 
 WORKDIR /app
 
@@ -30,7 +30,7 @@ RUN --mount=target=. \
     --mount=type=cache,target=/root/.cache/go-build \
     GOARCH="$TARGETARCH" go build -trimpath -ldflags=-w -o /opt/runner/runner ./cmd/runner
 
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS tofu
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:f473c015711368d851c672cbbffac9492ca04923772cac4ca142e41a1c18f183 AS tofu
 
 WORKDIR /app
 COPY . .
@@ -73,7 +73,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     sh scripts/check-go-security.sh binary /opt/runner/runner \
     && sh scripts/check-go-security.sh binary /opt/infracost/infracost \
     && sh scripts/check-go-security.sh binary /opt/runner/tofu \
-    && export OPENTOFU_GO="$(GOTOOLCHAIN=go1.27.4 go env GOROOT)/bin/go" \
+    && export OPENTOFU_GO="$(GOTOOLCHAIN=go1.27.5 go env GOROOT)/bin/go" \
     && GOARCH="$TARGETARCH" sh scripts/collect-licenses.sh /opt/licenses ./cmd/runner
 
 FROM builder AS artifact-test-builder

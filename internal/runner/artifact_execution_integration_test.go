@@ -33,7 +33,7 @@ func TestArtifactExecutionPreservesLegacyHistory(t *testing.T) {
 					TerraformVersion string `json:"terraform_version"`
 				}
 				require.NoError(t, json.Unmarshal(output, &version))
-				require.Equal(t, "1.13.9-stellwerk.remediation.20261123.1", version.TerraformVersion)
+				require.Equal(t, "1.13.9-stellwerk.remediation.20261211.1", version.TerraformVersion)
 			}
 			artifact := t.TempDir()
 			git := func(args ...string) string {
@@ -154,7 +154,7 @@ func TestArtifactExecutionPreservesLegacyHistory(t *testing.T) {
 					output, err = run(binaryPath, "apply", "-input=false", "-no-color", "previous.tfplan")
 					require.Error(t, err)
 					require.Contains(t, strings.Join(strings.Fields(string(output)), " "), "plan file was created by OpenTofu or Terraform 1.13.2")
-					require.Contains(t, string(output), "1.13.9-stellwerk.remediation.20261123.1")
+					require.Contains(t, string(output), "1.13.9-stellwerk.remediation.20261211.1")
 					after, err := os.ReadFile(statePath)
 					require.NoError(t, err)
 					require.Equal(t, before, after, "refusing the old plan must leave state bytes unchanged")

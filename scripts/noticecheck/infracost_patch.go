@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const infracostPatchHash = "f0c32a6d28351445a97781315900291060f18961733808c17f12bd826e5f2c7a"
+const infracostPatchHash = "e4eb05deedf1a5d8d6881e5b51dd9e1921afae50d657cc42cb9fff857ff5fa83"
 
 type infracostPatch struct {
 	Module, Version, Path string

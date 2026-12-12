@@ -16,12 +16,12 @@ import (
 )
 
 const opentofuModule = "github.com/opentofu/opentofu"
-const opentofuVersion = "1.13.9-stellwerk.remediation.20261123.1"
-const opentofuCompiler = "go1.27.4"
+const opentofuVersion = "1.13.9-stellwerk.remediation.20261211.1"
+const opentofuCompiler = "go1.27.5"
 const opentofuCommit = "c83e7e50daff10ac704cb0811e9ffd0ad2523759"
 const opentofuZIPHash = "57a1cb18f2a91f7a00be94648dbb77d1539e59e303433f2946afdd6707388637"
-const opentofuBuildHash = "1245f2205f5d4ad0ba2f6a761fe068e1b63168296b5eb8075eac511e646c20e9"
-const opentofuSourceHash = "eb956b5d0884862c0e5446df7c64b06176c1dd9661d69980cf44433d70a6bf62"
+const opentofuBuildHash = "97e2866f015123f2c762afeeda548bfb23a227e589f882c64a5278f6f2947443"
+const opentofuSourceHash = "57ac4f1b5898afed204623baec4024b6f7f1f7aba9819f7ccfa199d748b433f9"
 
 type opentofuReceipt struct {
 	Version, UpstreamVersion, SourceCommit, ModuleSum, GoModSum, Compiler string
@@ -149,7 +149,7 @@ func opentofuAcquisitionDirectory() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module stellwerk.invalid/opentofu-acquisition\n\ngo 1.26.11\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module stellwerk.invalid/opentofu-acquisition\n\ngo 1.26.12\n"), 0600); err != nil {
 		_ = os.RemoveAll(dir)
 		return "", err
 	}

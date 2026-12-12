@@ -20,7 +20,7 @@ class Notices(unittest.TestCase):
         cls.opentofu_binaries = {arch: os.environ["OPENTOFU_BINARY_"+arch.upper()] for arch in ("amd64", "arm64")}
         cls.workspace = tempfile.TemporaryDirectory(prefix="runner-notices-")
         cls.work = Path(cls.workspace.name)
-        cls.env = {**os.environ, "GOTOOLCHAIN": "go1.26.11", "GOWORK": "off", "GOENV": "off", "CGO_ENABLED": "0", "PYTHONDONTWRITEBYTECODE": "1"}
+        cls.env = {**os.environ, "GOTOOLCHAIN": "go1.26.12", "GOWORK": "off", "GOENV": "off", "CGO_ENABLED": "0", "PYTHONDONTWRITEBYTECODE": "1"}
         for key in ("GOOS", "GOARCH", "GOAMD64", "GOARM64", "GOFLAGS", "GOEXPERIMENT"):
             cls.env.pop(key, None)
         cls.env.update({"GOMAXPROCS": "2", "GOFLAGS": "-p=2"})

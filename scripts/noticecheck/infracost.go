@@ -15,8 +15,8 @@ import (
 
 const infracostCommit = "aa7176706bc8fed866c8280213ca44cea70954f9"
 const infracostLicenseHash = "de34de041a08b4396b411d3c173132bbcafe902f90307cca5cc00aae00ae6bad"
-const infracostSourceHash = "1caf99fb15c3acaf83a33c111add0bde61fe6707b0f043c9a024fb4e8d7fd8f6"
-const infracostBuildVersion = "v0.10.51+stellwerk.1"
+const infracostSourceHash = "d1eaddd39555f68cff16a3db299f91a307046165062114c6edf05d071aee609d"
+const infracostBuildVersion = "v0.10.51+stellwerk.2"
 const infracostModulePath = "github.com/infracost/infracost"
 
 type infracostModule struct {
@@ -143,7 +143,7 @@ func verifyInfracostBuild(binary, arch string, packages []infracostPackage) ([]b
 	if err != nil {
 		return nil, err
 	}
-	if info.GoVersion != "go1.26.11" || info.Path != infracostModulePath+"/cmd/infracost" || info.Main.Path != infracostModulePath {
+	if info.GoVersion != "go1.26.12" || info.Path != infracostModulePath+"/cmd/infracost" || info.Main.Path != infracostModulePath {
 		return nil, fmt.Errorf("unexpected Infracost executable identity")
 	}
 	settings := map[string]string{}

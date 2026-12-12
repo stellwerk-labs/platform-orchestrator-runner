@@ -102,7 +102,7 @@ jobs:
           umask 077
           opentofu_work="$(mktemp -d "$RUNNER_TEMP/opentofu-notices.XXXXXX")"
           sh scripts/prepare-opentofu.sh "$opentofu_work/build"
-          opentofu_go="$(GOTOOLCHAIN=go1.27.4 go env GOROOT)/bin/go"
+          opentofu_go="$(GOTOOLCHAIN=go1.27.5 go env GOROOT)/bin/go"
           OPENTOFU_GO="$opentofu_go" sh scripts/build-opentofu.sh "$opentofu_work/build/source" "$opentofu_work/tofu-amd64" amd64
           OPENTOFU_GO="$opentofu_go" sh scripts/build-opentofu.sh "$opentofu_work/build/source" "$opentofu_work/tofu-arm64" arm64
           printf 'OPENTOFU_BUILD_DIR=%s\nOPENTOFU_GO=%s\nOPENTOFU_BINARY_AMD64=%s\nOPENTOFU_BINARY_ARM64=%s\n' \
