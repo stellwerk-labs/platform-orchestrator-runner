@@ -105,3 +105,63 @@ securityContext:
 resources:
   {{- toYaml .Values.resources | nindent 2 }}
 {{- end -}}
+
+{{- define "platform-orchestrator-kubernetes-agent-runner.nativePrivateScratch" -}}
+{{- $root := .root -}}
+- name: private-scratch
+  image: "{{ $root.Values.image.repository }}:{{ $root.Values.image.tag | default $root.Chart.AppVersion }}"
+  imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+  command: ["/bin/sh", "-ec"]
+  {{- if $root.Values.native.pricingExistingSecret }}
+  args:
+    - |
+      mkdir -p /work/native /work/home
+      chmod 0700 /work/native /work/home
+      umask 077
+      key=$(mktemp /run/stellwerk/native/pricing/.api-key.XXXXXX)
+      trap 'rm -f -- "$key"' EXIT
+      cat /run/stellwerk/native/pricing-source/api-key > "$key"
+      mv -f -- "$key" /run/stellwerk/native/pricing/api-key
+  {{- else }}
+  args: ["mkdir -p /work/native /work/home; chmod 0700 /work/native /work/home"]
+  {{- end }}
+  securityContext:
+    {{- toYaml $root.Values.securityContext | nindent 4 }}
+  {{- if .worker }}
+  resources:
+    {{- toYaml $root.Values.resources | nindent 4 }}
+  {{- end }}
+  volumeMounts:
+    - {name: work, mountPath: /work}
+    {{- if $root.Values.native.pricingExistingSecret }}
+    - {name: pricing-source, mountPath: /run/stellwerk/native/pricing-source, readOnly: true}
+    - {name: pricing, mountPath: /run/stellwerk/native/pricing}
+    {{- end }}
+{{- end -}}
+
+{{- define "platform-orchestrator-kubernetes-agent-runner.nativePricingVolumes" -}}
+{{- with .Values.native.pricingExistingSecret }}
+{{- $native := $.Values.native }}
+{{- $init := $native.initialization }}
+{{- $runtimeSecret := or (eq . $native.configExistingSecret) (eq . $native.privateFilesExistingSecret) }}
+{{- $initializationSecret := and $init.enabled (or (eq . $init.configExistingSecret) (eq . $init.privateFilesExistingSecret)) }}
+{{- if or $runtimeSecret $initializationSecret }}
+{{- fail "native.pricingExistingSecret must differ from the Native config and private-files Secrets" }}
+{{- end }}
+- name: pricing-source
+  secret:
+    secretName: {{ . | quote }}
+    defaultMode: 0440
+    items:
+      - {key: api-key, path: api-key}
+- name: pricing
+  emptyDir:
+    medium: Memory
+{{- end }}
+{{- end -}}
+
+{{- define "platform-orchestrator-kubernetes-agent-runner.nativePricingMount" -}}
+{{- if .Values.native.pricingExistingSecret }}
+- {name: pricing, mountPath: /run/stellwerk/native/pricing, readOnly: true}
+{{- end }}
+{{- end -}}
