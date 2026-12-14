@@ -173,6 +173,63 @@ func TestNativeInitializationHasSeparateAuthority(t *testing.T) {
 	}
 }
 
+func TestNativePricingSecretStaysInPrivateScratch(t *testing.T) {
+	values := append(nativeValues(), "native.pricingExistingSecret=site-pricing", "native.replicas=0",
+		"native.initialization.enabled=true", "native.initialization.configExistingSecret=init-config",
+		"native.initialization.privateFilesExistingSecret=init-private")
+	objects, err := render(t, values...)
+	require.NoError(t, err)
+	workloads := map[string]corev1.PodSpec{}
+	for _, raw := range objects {
+		var object struct{ Kind string }
+		require.NoError(t, json.Unmarshal(raw, &object))
+		switch object.Kind {
+		case "Job":
+			var job batchv1.Job
+			require.NoError(t, json.Unmarshal(raw, &job))
+			workloads[object.Kind] = job.Spec.Template.Spec
+		case "StatefulSet":
+			var worker appsv1.StatefulSet
+			require.NoError(t, json.Unmarshal(raw, &worker))
+			workloads[object.Kind] = worker.Spec.Template.Spec
+		}
+	}
+	mode := int32(0440)
+	sourceMount := corev1.VolumeMount{Name: "pricing-source", MountPath: "/run/stellwerk/native/pricing-source", ReadOnly: true}
+	pricingMount := corev1.VolumeMount{Name: "pricing", MountPath: "/run/stellwerk/native/pricing"}
+	for _, kind := range []string{"Job", "StatefulSet"} {
+		t.Run(kind, func(t *testing.T) {
+			pod, exists := workloads[kind]
+			require.True(t, exists)
+			require.False(t, *pod.AutomountServiceAccountToken)
+			require.EqualValues(t, 1000, *pod.SecurityContext.FSGroup)
+			require.Len(t, pod.InitContainers, 1)
+			require.Len(t, pod.Containers, 1)
+			init, runner := pod.InitContainers[0], pod.Containers[0]
+			require.Equal(t, "private-scratch", init.Name)
+			require.Equal(t, runner.Image, init.Image)
+			require.True(t, *init.SecurityContext.RunAsNonRoot)
+			require.EqualValues(t, 1000, *init.SecurityContext.RunAsUser)
+			require.Empty(t, init.Env)
+			require.Empty(t, init.EnvFrom)
+			require.Equal(t, []corev1.VolumeMount{{Name: "work", MountPath: "/work"}, sourceMount, pricingMount}, init.VolumeMounts)
+			require.Contains(t, pod.Volumes, corev1.Volume{Name: "pricing-source", VolumeSource: corev1.VolumeSource{
+				Secret: &corev1.SecretVolumeSource{
+					SecretName: "site-pricing", DefaultMode: &mode,
+					Items: []corev1.KeyToPath{{Key: "api-key", Path: "api-key"}},
+				},
+			}})
+			require.Contains(t, pod.Volumes, corev1.Volume{Name: "pricing", VolumeSource: corev1.VolumeSource{
+				EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory},
+			}})
+			require.Contains(t, runner.VolumeMounts, corev1.VolumeMount{Name: pricingMount.Name, MountPath: pricingMount.MountPath, ReadOnly: true})
+			for _, mount := range runner.VolumeMounts {
+				require.NotEqual(t, sourceMount.Name, mount.Name)
+			}
+		})
+	}
+}
+
 func TestNativeInvalidProfilesRefuse(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -180,6 +237,10 @@ func TestNativeInvalidProfilesRefuse(t *testing.T) {
 	}{
 		{"missing_runtime_config", []string{"native.configExistingSecret="}},
 		{"missing_runtime_files", []string{"native.privateFilesExistingSecret="}},
+		{"pricing_aliases_runtime_config", []string{"native.pricingExistingSecret=runtime-config"}},
+		{"pricing_aliases_runtime_files", []string{"native.pricingExistingSecret=runtime-private"}},
+		{"pricing_aliases_init_config", []string{"native.replicas=0", "native.initialization.enabled=true", "native.initialization.configExistingSecret=init-config", "native.initialization.privateFilesExistingSecret=init-private", "native.pricingExistingSecret=init-config"}},
+		{"pricing_aliases_init_files", []string{"native.replicas=0", "native.initialization.enabled=true", "native.initialization.configExistingSecret=init-config", "native.initialization.privateFilesExistingSecret=init-private", "native.pricingExistingSecret=init-private"}},
 		{"legacy_outbox", []string{"outbox.enabled=true"}},
 		{"short_grace", []string{"native.terminationGracePeriodSeconds=7200"}},
 		{"initialization_live_workers", []string{"native.initialization.enabled=true"}},

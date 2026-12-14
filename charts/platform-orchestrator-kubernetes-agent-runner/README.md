@@ -12,7 +12,7 @@ kubectl create secret generic runner-identity \
   --from-file=private-key.pem=runner_private_key.pem
 
 helm install runner oci://ghcr.io/stellwerk-labs/charts/platform-orchestrator-kubernetes-agent-runner \
-  --version 0.5.1 \
+  --version 0.5.2 \
   --set platformOrchestrator.orgId=my-org \
   --set platformOrchestrator.runnerId=my-runner \
   --set gateway.url=https://api.example.com/runner-gateway \
@@ -22,7 +22,7 @@ helm install runner oci://ghcr.io/stellwerk-labs/charts/platform-orchestrator-ku
 The matching public key must be registered in the Orchestrator's
 `kubernetes-agent` runner configuration.
 
-Chart `0.5.1` defaults to the Runner `v3.4.1` image through
+Chart `0.5.2` defaults to the Runner `v3.4.1` image through
 `Chart.appVersion`. The empty `image.tag` default selects that version; an
 explicit `image.repository` or `image.tag` remains an operator override.
 Publish this chart only after the matching published Runner image is qualified.
@@ -102,6 +102,48 @@ legacy contract. See [Native diode ingress](../../docs/native-diode-ingress.md) 
 required launch settings, central-only broker access, the existing-exporter
 controlled cutover and the qualification limit.
 
+## Native cost estimation
+
+Set `native.pricingExistingSecret` to a dedicated Secret in the Native workload
+namespace. Have the site operator provision its `api-key` item from the private
+credential store and keep the credential in that Secret.
+
+```bash
+kubectl -n "$RUNNER_NAMESPACE" create secret generic runner-pricing \
+  --from-file=api-key="$PRIVATE_PRICING_KEY_FILE"
+```
+
+```yaml
+native:
+  pricingExistingSecret: runner-pricing
+```
+
+In the runtime configuration and the separate storage initialization configuration
+when used, set `cost.api_key_file` to the mounted path.
+
+```json
+{
+  "cost": {
+    "api_key_file": "/run/stellwerk/native/pricing/api-key"
+  }
+}
+```
+
+The existing non-root init container copies the selected item into a memory
+volume as a regular owner-only file. The Runner mounts that volume read-only.
+Keep the `pricing-source` and `pricing` volume names and their mount paths
+reserved when supplying custom volumes.
+Each Pod takes its own snapshot at initialization. Recreate workers through the
+normal fenced `OnDelete` procedure when rotating the key.
+
+For a separate `rollout-catalogue` export or `rollout-catalogue-update` Job,
+reuse the worker Pod's pricing init container and mounts, or provision the same
+regular owner-only file at the configured path under the same Runner UID. Use
+the same Runner image and site configuration as the cohort. Keep any schema
+owner credential in its existing separate operator custody. Follow the
+[catalogue maintenance procedure](../../docs/native-rollout-catalogue-updates.md)
+when enabling cost estimation on an existing Native cohort.
+
 ## Requirements
 
 | Repository | Name | Version |
@@ -152,6 +194,7 @@ controlled cutover and the qualification limit.
 | jobsRbac.create | bool | `true` |  |
 | jobsRbac.namespace | string | `""` |  |
 | jobsRbac.serviceAccountName | string | `"kubernetes-runner-job"` |  |
+| native.pricingExistingSecret | string | `""` | Dedicated Secret whose `api-key` item is copied for Native cost estimation. |
 | nameOverride | string | `""` |  |
 | namespaceOverride | string | `""` |  |
 | nodeSelector | object | `{}` |  |

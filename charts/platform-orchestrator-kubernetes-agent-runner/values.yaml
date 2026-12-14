@@ -5,6 +5,8 @@ native:
   configExistingSecret: ""
   configKey: rollout.json
   privateFilesExistingSecret: ""
+  # Optional dedicated Secret with an api-key item for Native cost estimation.
+  pricingExistingSecret: ""
   # Maximum admitted Apply (86400s) plus bounded cleanup and scheduling margin.
   terminationGracePeriodSeconds: 86520
   initialization:

@@ -29,6 +29,10 @@
           "privateFilesExistingSecret": {
             "type": "string"
           },
+          "pricingExistingSecret": {
+            "type": "string",
+            "description": "Name of an optional dedicated Secret containing the api-key item for Native cost estimation."
+          },
           "terminationGracePeriodSeconds": {
             "type": "integer",
             "minimum": 86520

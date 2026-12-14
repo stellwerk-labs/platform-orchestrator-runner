@@ -30,15 +30,7 @@ spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       initContainers:
-        - name: private-scratch
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["/bin/sh", "-ec"]
-          args: ["mkdir -p /work/native /work/home; chmod 0700 /work/native /work/home"]
-          securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          volumeMounts:
-            - {name: work, mountPath: /work}
+        {{- include "platform-orchestrator-kubernetes-agent-runner.nativePrivateScratch" (dict "root" . "worker" false) | nindent 8 }}
       containers:
         - name: storage-init
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
@@ -57,6 +49,9 @@ spec:
             - {name: private, mountPath: /run/stellwerk/native/private, readOnly: true}
             - {name: work, mountPath: /work}
             - {name: tmp, mountPath: /tmp}
+            {{- with include "platform-orchestrator-kubernetes-agent-runner.nativePricingMount" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -73,6 +68,9 @@ spec:
             defaultMode: 0440
         - {name: work, emptyDir: {}}
         - {name: tmp, emptyDir: {}}
+        {{- with include "platform-orchestrator-kubernetes-agent-runner.nativePricingVolumes" . }}
+        {{- . | nindent 8 }}
+        {{- end }}
         {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
