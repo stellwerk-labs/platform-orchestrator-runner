@@ -33,6 +33,10 @@
             "type": "string",
             "description": "Name of an optional dedicated Secret containing the api-key item for Native cost estimation."
           },
+          "resources": {
+            "type": "object",
+            "description": "Overrides resources for native workers."
+          },
           "terminationGracePeriodSeconds": {
             "type": "integer",
             "minimum": 86520

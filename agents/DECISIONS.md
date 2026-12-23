@@ -132,3 +132,8 @@ None of the dependency fixes from Runner 3.4.1 could be dropped: applied to the 
 ## 2026-12-23: Minimum versions for fixed Alpine packages
 
 The final image names minimum versions for BusyBox, OpenSSL and zlib in its existing `apk add`. No Alpine base image tag carries the fixes yet. A plain `apk upgrade` would take whatever a mirror offers and could silently ship the old packages. Exact versions would break the build as soon as Alpine replaces a package revision, because its repository keeps only the newest one. `alpine-release` and `apk-tools` stay at the base image versions, since no finding needs them.
+
+## 2026-12-23: Memory limit of the agent chart
+
+Native workers get `1Gi` through `native.resources`. On an amd64 cluster, native workers with `256Mi` were `OOMKilled` with Runner 3.4.1 and 3.4.2, with one run at a time and a module without a provider. With `1Gi` the peak was 413 Mi. A worker keeps about 290 Mi afterwards and did not grow over 8 more runs.
+The shared `resources` stay unchanged, because the other agents do not run OpenTofu and their rendered output is frozen by a test. The request stays at `128Mi`, so no Pod needs a larger node. Large providers were not measured.

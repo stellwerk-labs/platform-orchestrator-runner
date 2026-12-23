@@ -98,6 +98,8 @@ func TestNativeWorkersUseStablePrivateSlots(t *testing.T) {
 	require.Equal(t, "ghcr.io/stellwerk-labs/platform-orchestrator-runner:"+chart.AppVersion, container.Image)
 	require.Equal(t, []string{"/opt/runner/runner"}, container.Command)
 	require.Equal(t, []string{"rollout"}, container.Args)
+	require.Equal(t, "1Gi", container.Resources.Limits.Memory().String(), "OpenTofu runs in this container")
+	require.Equal(t, "250m", container.Resources.Limits.Cpu().String(), "other shared resources still apply")
 	require.Nil(t, container.LivenessProbe)
 	require.Nil(t, container.Lifecycle)
 	require.Equal(t, []string{"/opt/runner/runner", "--timeout=3s", "rollout-ready"}, container.ReadinessProbe.Exec.Command)

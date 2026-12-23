@@ -81,7 +81,7 @@ spec:
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- toYaml (mergeOverwrite (deepCopy .Values.resources) (.Values.native.resources | default dict)) | nindent 12 }}
           volumeMounts:
             - {name: config, mountPath: /run/stellwerk/native/config, readOnly: true}
             - {name: private, mountPath: /run/stellwerk/native/private, readOnly: true}

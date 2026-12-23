@@ -195,6 +195,7 @@ when enabling cost estimation on an existing Native cohort.
 | jobsRbac.namespace | string | `""` |  |
 | jobsRbac.serviceAccountName | string | `"kubernetes-runner-job"` |  |
 | native.pricingExistingSecret | string | `""` | Dedicated Secret whose `api-key` item is copied for Native cost estimation. |
+| native.resources | object | `{"limits":{"memory":"1Gi"}}` | Overrides `resources` for native workers, which run OpenTofu in their own Pod. Large providers need more memory. |
 | nameOverride | string | `""` |  |
 | namespaceOverride | string | `""` |  |
 | nodeSelector | object | `{}` |  |
