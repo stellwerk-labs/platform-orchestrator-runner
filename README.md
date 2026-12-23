@@ -11,7 +11,7 @@ It is responsible for:
 
 ## Deployment pipeline availability
 
-Deployment pipelines are available with Runner [v3.4.1](docs/releases/v3.4.1.md)
+Deployment pipelines are available with Runner [v3.4.2](docs/releases/v3.4.2.md)
 and the matching platform components. Native agents need a compatible
 execution catalogue and registered capabilities. Activate native execution
 explicitly after upgrading the components.
@@ -59,7 +59,7 @@ push a matching `chart-v<version>` tag. The release workflow builds the locked
 protected-side NATS dependency, packages the chart, and publishes it to
 `ghcr.io/stellwerk-labs/charts/platform-orchestrator-kubernetes-agent-runner`.
 
-Chart `0.5.1` defaults to Runner `v3.4.1`. Set `executionMode: native` to
+Chart `0.5.3` defaults to Runner `v3.4.2`. Set `executionMode: native` to
 enable native execution.
 Runner `v*.*.*` tags do not trigger the chart publisher.
 

@@ -16,17 +16,48 @@ import (
 )
 
 const opentofuModule = "github.com/opentofu/opentofu"
-const opentofuVersion = "1.13.9-stellwerk.remediation.20261211.1"
+const opentofuVersion = "1.13.13-stellwerk.remediation.20261223.1"
 const opentofuCompiler = "go1.27.5"
-const opentofuCommit = "c83e7e50daff10ac704cb0811e9ffd0ad2523759"
-const opentofuZIPHash = "57a1cb18f2a91f7a00be94648dbb77d1539e59e303433f2946afdd6707388637"
-const opentofuBuildHash = "97e2866f015123f2c762afeeda548bfb23a227e589f882c64a5278f6f2947443"
-const opentofuSourceHash = "57ac4f1b5898afed204623baec4024b6f7f1f7aba9819f7ccfa199d748b433f9"
+const opentofuCommit = "2128d3c7da4842278db50c96dc22df2ce578095b"
+const opentofuBuildHash = "fd9bd0e12c4c819501d60257b6eb86f259353b2f666fd34ebe095f3f48bd301b"
+const opentofuSourceHash = "f37064100789df90a33167333c55e4ae27c00f5b89483e11840053c40d1ce179"
+
+type opentofuModuleSource struct {
+	SourceCommit, ModuleSum, GoModSum string
+	ZIPHash                           string `json:"sourceZIP_SHA256"`
+}
 
 type opentofuReceipt struct {
-	Version, UpstreamVersion, SourceCommit, ModuleSum, GoModSum, Compiler string
-	OriginalSHA256, EffectiveSHA256, NoticeSHA256                         map[string]string
-	Archives                                                              map[string]string `json:"correspondingSourceSHA256"`
+	Version, UpstreamVersion, Compiler string
+	opentofuModuleSource
+	GoGetter struct {
+		Version, Directory string
+		opentofuModuleSource
+	}
+	OriginalSHA256, EffectiveSHA256, NoticeSHA256 map[string]string
+	Archives                                      map[string]string `json:"correspondingSourceSHA256"`
+}
+
+type opentofuArchive struct {
+	opentofuModuleSource
+	file, module, version, directory string
+	entries                          int
+}
+
+// Upstream compiles its own copy of go-getter in go-vendor/go-getter. The copy has a go.mod, so the
+// OpenTofu module archive omits it. Restore it from the authenticated go-getter release.
+func (receipt opentofuReceipt) archives() []opentofuArchive {
+	return []opentofuArchive{
+		{
+			opentofuModuleSource: receipt.opentofuModuleSource, file: "upstream.zip",
+			module: opentofuModule, version: receipt.UpstreamVersion, entries: 5146,
+		},
+		{
+			opentofuModuleSource: receipt.GoGetter.opentofuModuleSource, file: "go-getter.zip",
+			module: "github.com/hashicorp/go-getter", version: receipt.GoGetter.Version,
+			directory: receipt.GoGetter.Directory + "/", entries: 233,
+		},
+	}
 }
 
 func readOpentofuReceipt(root string) (opentofuReceipt, error) {
@@ -88,34 +119,45 @@ func writeOpentofuSourceEntry(file *zip.File, name, destination, root string, re
 	return os.WriteFile(path, blob, 0644)
 }
 
-func copyOpentofuZIP(archive, destination, root string) error {
-	data, err := regular(archive)
-	if err != nil || hash(data) != opentofuZIPHash {
+func copyOpentofuZIP(source opentofuArchive, build, destination, root string, receipt opentofuReceipt) error {
+	data, err := regular(filepath.Join(build, source.file))
+	if err != nil || hash(data) != source.ZIPHash {
 		return fmt.Errorf("OpenTofu source archive differs")
 	}
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return err
 	}
-	receipt, err := readOpentofuReceipt(root)
-	if err != nil {
-		return err
-	}
 	seen := map[string]bool{}
 	for _, file := range reader.File {
-		name := strings.TrimPrefix(file.Name, opentofuModule+"@v1.13.9/")
+		name := strings.TrimPrefix(file.Name, source.module+"@"+source.version+"/")
 		if name == file.Name || !safeInfracostArchiveName(name) || seen[name] || !file.Mode().IsRegular() {
 			return fmt.Errorf("unsafe OpenTofu source archive entry")
 		}
 		seen[name] = true
-		if err := writeOpentofuSourceEntry(file, name, destination, root, receipt); err != nil {
+		if err := writeOpentofuSourceEntry(file, source.directory+name, destination, root, receipt); err != nil {
 			return err
 		}
 	}
-	if len(seen) != 5136 {
+	if len(seen) != source.entries {
 		return fmt.Errorf("OpenTofu source file count differs")
 	}
 	return nil
+}
+
+func copyOpentofuSource(build, destination, root string) (int, error) {
+	receipt, err := readOpentofuReceipt(root)
+	if err != nil {
+		return 0, err
+	}
+	entries := 0
+	for _, source := range receipt.archives() {
+		if err := copyOpentofuZIP(source, build, destination, root, receipt); err != nil {
+			return 0, err
+		}
+		entries += source.entries
+	}
+	return entries, nil
 }
 
 func opentofuCompilerArchive(archivePath, moduleVersion string) (archiveSHA256, compilerSHA256 string, err error) {
@@ -198,25 +240,25 @@ func opentofuToolchainInput() ([]byte, error) {
 	}, "", "  ")
 }
 
-func downloadOpentofuSource(output string, receipt opentofuReceipt) ([]byte, []byte, error) {
+func downloadOpentofuSource(output string, source opentofuArchive) ([]byte, []byte, error) {
 	acquisition, err := opentofuAcquisitionDirectory()
 	if err != nil {
 		return nil, nil, err
 	}
 	defer func() { _ = os.RemoveAll(acquisition) }()
-	metadata, err := opentofuGo(output, acquisition, "", "mod", "download", "-json", opentofuModule+"@v1.13.9")
+	metadata, err := opentofuGo(output, acquisition, "", "mod", "download", "-json", source.module+"@"+source.version)
 	if err != nil {
 		return nil, nil, err
 	}
-	var source struct {
+	var module struct {
 		Path, Version, Sum, GoModSum, Zip string
 		Origin                            *struct{ Hash string }
 	}
-	if json.Unmarshal(metadata, &source) != nil || source.Path != opentofuModule || source.Version != "v1.13.9" || source.Sum != receipt.ModuleSum || source.GoModSum != receipt.GoModSum || source.Origin == nil || source.Origin.Hash != opentofuCommit {
+	if json.Unmarshal(metadata, &module) != nil || module.Path != source.module || module.Version != source.version || module.Sum != source.ModuleSum || module.GoModSum != source.GoModSum || module.Origin == nil || module.Origin.Hash != source.SourceCommit {
 		return nil, nil, fmt.Errorf("OpenTofu module authentication differs")
 	}
-	archive, err := regular(source.Zip)
-	if err != nil || hash(archive) != opentofuZIPHash {
+	archive, err := regular(module.Zip)
+	if err != nil || hash(archive) != source.ZIPHash {
 		return nil, nil, fmt.Errorf("OpenTofu authenticated ZIP differs")
 	}
 	return archive, metadata, nil
@@ -237,18 +279,20 @@ func prepareOpentofu(output, root string) error {
 	if err := os.WriteFile(filepath.Join(output, "toolchain-input.json"), toolchain, 0644); err != nil {
 		return err
 	}
-	archive, metadata, err := downloadOpentofuSource(output, receipt)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(output, "upstream.zip"), archive, 0644); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(output, "upstream-module.json"), metadata, 0644); err != nil {
-		return err
+	for _, source := range receipt.archives() {
+		archive, metadata, err := downloadOpentofuSource(output, source)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(output, source.file), archive, 0644); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(output, strings.TrimSuffix(source.file, ".zip")+"-module.json"), metadata, 0644); err != nil {
+			return err
+		}
 	}
 	privateSource := filepath.Join(output, "source")
-	if err := copyOpentofuZIP(filepath.Join(output, "upstream.zip"), privateSource, root); err != nil {
+	if _, err := copyOpentofuSource(output, privateSource, root); err != nil {
 		return err
 	}
 	if _, err := opentofuGo(output, privateSource, "", "mod", "download"); err != nil {
@@ -264,7 +308,8 @@ func verifyOpentofuSource(build, root string) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	if err := copyOpentofuZIP(filepath.Join(build, "upstream.zip"), work, root); err != nil {
+	entries, err := copyOpentofuSource(build, work, root)
+	if err != nil {
 		return err
 	}
 	count := 0
@@ -282,7 +327,7 @@ func verifyOpentofuSource(build, root string) error {
 		count++
 		return same(path, filepath.Join(work, relative))
 	})
-	if err != nil || count != 5136 {
+	if err != nil || count != entries {
 		return fmt.Errorf("OpenTofu effective source tree differs")
 	}
 	return nil
@@ -322,6 +367,9 @@ func opentofuTargetGraph(build, arch string) ([]infracostPackage, error) {
 			return nil, fmt.Errorf("legacy OpenPGP production package refused")
 		}
 		if pkg.Module != nil {
+			if replacement := pkg.Module.Replace; replacement != nil && replacement.Version == "" {
+				replacement.Version = "(devel)" // The executable records a directory replacement this way.
+			}
 			fillInfracostChecksums(pkg.Module, checksums)
 			packages = append(packages, infracostPackage{Dir: pkg.Dir, Module: pkg.Module})
 		}

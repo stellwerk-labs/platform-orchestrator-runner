@@ -33,7 +33,7 @@ func TestArtifactExecutionPreservesLegacyHistory(t *testing.T) {
 					TerraformVersion string `json:"terraform_version"`
 				}
 				require.NoError(t, json.Unmarshal(output, &version))
-				require.Equal(t, "1.13.9-stellwerk.remediation.20261211.1", version.TerraformVersion)
+				require.Equal(t, "1.13.13-stellwerk.remediation.20261223.1", version.TerraformVersion)
 			}
 			artifact := t.TempDir()
 			git := func(args ...string) string {
@@ -154,7 +154,7 @@ func TestArtifactExecutionPreservesLegacyHistory(t *testing.T) {
 					output, err = run(binaryPath, "apply", "-input=false", "-no-color", "previous.tfplan")
 					require.Error(t, err)
 					require.Contains(t, strings.Join(strings.Fields(string(output)), " "), "plan file was created by OpenTofu or Terraform 1.13.2")
-					require.Contains(t, string(output), "1.13.9-stellwerk.remediation.20261211.1")
+					require.Contains(t, string(output), "1.13.13-stellwerk.remediation.20261223.1")
 					after, err := os.ReadFile(statePath)
 					require.NoError(t, err)
 					require.Equal(t, before, after, "refusing the old plan must leave state bytes unchanged")
@@ -169,7 +169,7 @@ func TestArtifactExecutionPreservesLegacyHistory(t *testing.T) {
 					require.NoError(t, err)
 					var current stateSnapshot
 					require.NoError(t, json.Unmarshal(after, &current))
-					require.Equal(t, "1.13.9", current.TerraformVersion)
+					require.Equal(t, "1.13.13", current.TerraformVersion)
 					require.Equal(t, previous.Lineage, current.Lineage)
 					require.Greater(t, current.Serial, previous.Serial)
 					output, err = run(binaryPath, "output", "-json", "value")
@@ -181,7 +181,7 @@ func TestArtifactExecutionPreservesLegacyHistory(t *testing.T) {
 			t.Run("first managed v1", func(t *testing.T) {
 				deploy(t, managedRevision, "v1", "1.0.0", "managed", true)
 				if useLegacyEngine {
-					require.Equal(t, "1.13.9", readState(t).TerraformVersion, "the patched engine must write the updated state")
+					require.Equal(t, "1.13.13", readState(t).TerraformVersion, "the patched engine must write the updated state")
 				}
 			})
 			t.Run("managed external artifact without digest", func(t *testing.T) { deploy(t, managedRevision, "managed", "1.1.0", "managed", true) })

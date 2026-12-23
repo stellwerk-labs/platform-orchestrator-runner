@@ -120,3 +120,15 @@ metadata, and give the candidate's existing wrapper the extracted chart. Check
 the rendered native worker and init images against the candidate appVersion.
 
 - Runner integration tests can supply `RUNNER_IMAGE_BUILD_PREFIX` for the one local `buildx build --load` recipe. The release rehearsal owns retries, deadlines and logs. Hosted CI and ordinary Make keep their existing Docker invocations.
+
+## 2026-12-23: OpenTofu 1.13.13 keeps the upstream go-getter copy
+
+OpenTofu 1.13.12 and later build go-getter `v1.8.10` from a copy in `go-vendor/go-getter`, through a `replace` directive. The copy has its own `go.mod`, so the Go module archive that `noticecheck prepare-opentofu` authenticates does not contain it, and the build fails. The copy holds 56 files of the go-getter release, unchanged except for `go.mod`, which is emptied of requirements. The rest of the release is tests, a command and documentation. We restore the whole release.
+The preparation step now downloads the go-getter release from the Go module proxy, checks it against the checksum database and the build receipt, and places it at the path OpenTofu expects, with the upstream `go.mod` of the copy from `scripts/opentofu-inputs/go-vendor/go-getter/`.
+The alternative was to drop the `replace` and require go-getter `v1.8.10` directly. It needs no script change, but it raises about 30 more modules, including the AWS and Google storage clients that the S3 and GCS state backends use. Upstream avoided that in a patch release for the same reason, and no test here covers those backends.
+Consequence: scanners see go-getter as a local directory without a version, so later go-getter advisories do not show up in an image scan. Check go-getter by hand when OpenTofu moves. Go back to the plain module archive once upstream drops `go-vendor`.
+None of the dependency fixes from Runner 3.4.1 could be dropped: applied to the 1.13.13 manifest, the fixed versions that `govulncheck` asks for resolve to exactly the module set of 3.4.1.
+
+## 2026-12-23: Minimum versions for fixed Alpine packages
+
+The final image names minimum versions for BusyBox, OpenSSL and zlib in its existing `apk add`. No Alpine base image tag carries the fixes yet. A plain `apk upgrade` would take whatever a mirror offers and could silently ship the old packages. Exact versions would break the build as soon as Alpine replaces a package revision, because its repository keeps only the newest one. `alpine-release` and `apk-tools` stay at the base image versions, since no finding needs them.

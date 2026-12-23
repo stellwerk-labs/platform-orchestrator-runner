@@ -100,7 +100,10 @@ FROM alpine:3.23.7@sha256:eaa20f3de212fa5cda0c64dc715b55ce28619928536d0d2a97ec1a
 
 LABEL org.opencontainers.image.source="https://github.com/stellwerk-labs/platform-orchestrator-runner"
 
-RUN apk add --no-cache git openssh-client
+# The base image still ships vulnerable versions of these packages. The minimum versions make the build fail
+# instead of using those. Drop the minimums once the pinned base image includes the fixes.
+RUN apk add --no-cache git openssh-client \
+    'busybox>=1.37.0-r34' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'zlib>=1.4-r0'
 
 ARG NOBODY_UID=65534
 ARG NOBODY_GID=65534

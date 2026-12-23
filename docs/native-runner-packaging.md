@@ -1,10 +1,10 @@
 # Optional Native Runner deployment
 
-Use [Runner `v3.4.1`](releases/v3.4.1.md) with the matching stable platform
+Use [Runner `v3.4.2`](releases/v3.4.2.md) with the matching stable platform
 components and Core chart once their releases and artifacts are available.
 
-Use Kubernetes Agent Runner chart `0.5.1`. With `image.tag` empty, it selects
-Runner `v3.4.1` through its `appVersion`. The chart
+Use Kubernetes Agent Runner chart `0.5.3`. With `image.tag` empty, it selects
+Runner `v3.4.2` through its `appVersion`. The chart
 defaults to the `remote` Job launcher. Set `executionMode: native` to select
 stable PostgreSQL worker slots. Adapt all placeholders in
 `examples/native/` before use. No database dependency, migration controller or

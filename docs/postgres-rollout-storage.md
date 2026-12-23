@@ -1,6 +1,6 @@
 # PostgreSQL rollout storage prerequisite
 
-Use [Runner `v3.4.1`](releases/v3.4.1.md) with the matching platform
+Use [Runner `v3.4.2`](releases/v3.4.2.md) with the matching platform
 components. Native execution requires operator activation.
 
 This profile stores Runner rollout commands, plans, outputs, logs, effect
