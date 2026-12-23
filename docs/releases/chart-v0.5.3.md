@@ -9,8 +9,10 @@ OpenTofu in their own Pod, and with the old limit Kubernetes stopped them during
 ordinary Deployments (`OOMKilled`). The Deployments continued after the restart,
 but minutes later. The new value `native.resources` sets this limit and overrides
 `resources`. If you have already raised `resources.limits.memory` for native
-workers, set `native.resources.limits.memory` instead. Raise it further if your
-modules use large providers. Other agents are unchanged.
+workers, set `native.resources.limits.memory` instead, at least as high as your
+memory request. Raise it further if your modules use large providers. With
+`--reuse-values`, Helm keeps the old limit, so set the new value yourself. Other
+agents are unchanged.
 
 Finish or cancel runs that retain a saved OpenTofu plan before upgrading.
 Plans from the previous bundled build require a replan. Native agents need an
