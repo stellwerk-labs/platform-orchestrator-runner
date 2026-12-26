@@ -143,11 +143,12 @@ affinity; transaction-mode pooling does not preserve slot locks and is unsupport
    startup in that directory. Existing SQLite histories are not automatically migrated.
 2. Using an initialization role, run `runner rollout-storage-init` with the
    explicit configuration. This initializes the native schema under a separate
-   migration transaction lock and calls public `dbos.Migrate`; it launches no
-   workflow and connects to no gateway. Unknown existing DBOS history cannot be
-   attached to a new application schema.
-3. Grant a runtime role USAGE on both schemas, DML on all their tables and
-   USAGE/SELECT on their sequences. DBOS's public `dbos.PermissionStatements`
+   migration transaction lock and lets DBOS migrate its own schema; it launches no
+   workflow and connects to no gateway. The database must exist. The role needs
+   `CONNECT` and `CREATE` on it and no access to another database. Unknown existing
+   DBOS history cannot be attached to a new application schema.
+3. Grant a runtime role CONNECT on the database, USAGE on both schemas, DML on
+   all their tables and USAGE/SELECT on their sequences. DBOS's public `dbos.PermissionStatements`
    describes its role grants. Provision the application grants separately;
    future migrations may need adjusted privileges.
 4. Point `dsn_file` at the runtime role and run `runner rollout`. Normal startup

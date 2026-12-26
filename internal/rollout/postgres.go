@@ -66,13 +66,16 @@ func InitializePostgres(ctx context.Context, config Config) error {
 	if err = e.openPostgres(ctx, directory, true); err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if err = dbos.Migrate(ctx, e.postgresDSN, dbos.WithMigrateSchema(config.Postgres.SystemSchema), dbos.WithMigrateLogger(logger)); err != nil {
-		return errors.New("postgres_workflow_storage_unavailable")
-	}
-	client, err := dbos.NewClient(ctx, dbos.ClientConfig{AppName: "stellwerk-runner-rollouts", DatabaseURL: e.postgresDSN, DatabaseSchema: config.Postgres.SystemSchema, Logger: logger})
+	pool, err := e.newWorkflowPool(ctx)
 	if err != nil {
-		return errStorageUnavailable
+		return err
+	}
+	defer pool.Close()
+	// The database exists at this point. With a pool, DBOS only migrates it. With a DSN it
+	// would first connect to the database "postgres", which CloudNativePG 1.31 no longer allows.
+	client, err := dbos.NewContext(ctx, dbos.Config{AppName: "stellwerk-runner-rollouts", SystemDBPool: pool, DatabaseSchema: config.Postgres.SystemSchema, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		return errors.New("postgres_workflow_storage_unavailable")
 	}
 	defer func() { _ = dbos.Shutdown(client, time.Second) }()
 	if err = e.initializeQueue(client); err != nil {

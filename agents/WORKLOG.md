@@ -141,3 +141,7 @@ and Learnings for the workflow and candidate boundary.
 ## 2026-12-23: Runner 3.4.2 security patch, local preparation
 
 Moved the OpenTofu build to 1.13.13 with the restored go-getter copy, set minimum versions for the fixed Alpine packages in the final image, and prepared the Runner 3.4.2 and chart 0.5.3 notes and version references. Go toolchains, Runner modules and Infracost needed no change. See DECISIONS.md and LEARNINGS.md (2026-12-23).
+
+## 2026-12-25: Storage init without the maintenance database
+
+`rollout-storage-init` hands DBOS the worker's own connection pool. With a DSN, DBOS first connects to the database `postgres` to create a missing database, and CloudNativePG 1.31 refuses that to every role but the owner. Found by the release rehearsal on a new Cluster, not on an existing site, because old Clusters keep their rights. New test `TestPostgresInitializesWithoutMaintenanceDatabase` fails with the old code.

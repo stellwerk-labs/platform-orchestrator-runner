@@ -363,6 +363,39 @@ func TestPostgresInitializationMustFinishBeforeRecovery(t *testing.T) {
 	require.False(t, exists, "initialization attached unknown DBOS history")
 }
 
+// CloudNativePG 1.31 lets only the owner connect to a database it creates, and that includes "postgres".
+func TestPostgresInitializesWithoutMaintenanceDatabase(t *testing.T) {
+	f, _, admin := postgresFixture(t, "plan")
+	closeFixture(t, f.engine)
+	role := "runner_owner_" + uuid.NewString()[:8]
+	password := uuid.NewString()
+	var database string
+	require.NoError(t, admin.QueryRow(`SELECT current_database()`).Scan(&database))
+	_, err := admin.Exec(`REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+ CREATE ROLE ` + role + ` LOGIN PASSWORD ` + pq.QuoteLiteral(password) + `;
+ GRANT CONNECT, CREATE ON DATABASE ` + pq.QuoteIdentifier(database) + ` TO ` + role)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if f.engine != nil {
+			closeFixture(t, f.engine)
+		}
+		_, err := admin.Exec(`GRANT CONNECT ON DATABASE postgres TO PUBLIC`)
+		require.NoError(t, err)
+		_, err = admin.Exec(`DROP OWNED BY ` + role + ` CASCADE; DROP ROLE ` + role)
+		require.NoError(t, err)
+	})
+	dsn, err := readStorageSecret(f.config.Postgres.DSNFile, 8192)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "owner-dsn")
+	require.NoError(t, os.WriteFile(path, []byte(string(dsn)+" user="+role+" password="+password), 0600))
+	f.config.Directory = filepath.Join(t.TempDir(), "worker")
+	f.config.Postgres.DSNFile = path
+	f.config.Postgres.ApplicationSchema, f.config.Postgres.SystemSchema = role, role+"_dbos"
+	require.NoError(t, InitializePostgres(t.Context(), f.config))
+	f.engine, err = Open(t.Context(), f.config)
+	require.NoError(t, err)
+}
+
 func TestPostgresRuntimeRoleNeedsNoDDL(t *testing.T) {
 	f, _, admin := postgresFixture(t, "reviewed")
 	closeFixture(t, f.engine)
