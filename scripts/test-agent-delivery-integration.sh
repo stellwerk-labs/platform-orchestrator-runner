@@ -21,7 +21,9 @@ trap cleanup EXIT INT TERM
 
 command -v tofu >/dev/null
 port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
-container="$(docker run --detach --pull=never --label com.stellwerk.test=agent-delivery -p "127.0.0.1:$port:4222" "$image" -js -sd /data)"
+container="$(docker run --detach --pull=never \
+    --mount "type=bind,src=$PWD/integration-tests/nats-test.conf,dst=/runner-test-nats.conf,readonly" \
+    --label com.stellwerk.test=agent-delivery -p "127.0.0.1:$port:4222" "$image" --config /runner-test-nats.conf)"
 address="$(docker port "$container" 4222/tcp)"
 export AGENT_DELIVERY_NATS_URL="nats://$address"
 export AGENT_DELIVERY_NATS_CONTAINER="$container"

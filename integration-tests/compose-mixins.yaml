@@ -1,7 +1,10 @@
 services:
   nats:
     image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
-    command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
+    command: ["--config", "/runner-test-nats.conf", "--http_port", "8222"]
+    configs:
+      - source: nats-test
+        target: /runner-test-nats.conf
     ports:
       - "127.0.0.1:4222:4222"
     volumes:
@@ -79,5 +82,8 @@ services:
       - |
         timeout 60 sh -c 'until bao status >/dev/null; do sleep 1; done'
         bao secrets list -format=json | grep -q '"transit/"' || bao secrets enable transit
+configs:
+  nats-test:
+    file: ./nats-test.conf
 volumes:
   nats-data:

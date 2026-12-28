@@ -12,7 +12,9 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 command -v tofu >/dev/null
-container="$(docker run --detach --pull=never --label com.stellwerk.test=result-delivery -p 127.0.0.1::4222 "$image" -js -sd /data)"
+container="$(docker run --detach --pull=never \
+    --mount "type=bind,src=$PWD/integration-tests/nats-test.conf,dst=/runner-test-nats.conf,readonly" \
+    --label com.stellwerk.test=result-delivery -p 127.0.0.1::4222 "$image" --config /runner-test-nats.conf)"
 ready=0
 for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker logs "$container" 2>&1 | grep -q 'Server is ready'; then

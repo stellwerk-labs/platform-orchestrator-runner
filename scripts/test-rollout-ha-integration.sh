@@ -42,7 +42,9 @@ path=Path(sys.argv[1])/"postgres.env"
 path.write_text("POSTGRES_USER=runner_ha_test\nPOSTGRES_DB=runner_ha_test\nPOSTGRES_PASSWORD="+secrets.token_hex(24)+"\n")
 path.chmod(0o600)
 PY
-nats_container="$(docker run --detach --pull=never --label com.stellwerk.test=rollout-ha -p 127.0.0.1::4222 "$nats_image" -js -sd /data)"
+nats_container="$(docker run --detach --pull=never \
+    --mount "type=bind,src=$PWD/integration-tests/nats-test.conf,dst=/runner-test-nats.conf,readonly" \
+    --label com.stellwerk.test=rollout-ha -p 127.0.0.1::4222 "$nats_image" --config /runner-test-nats.conf)"
 postgres_container="$(docker run --detach --pull=never --label com.stellwerk.test=rollout-ha --env-file "$private_dir/postgres.env" -p 127.0.0.1::5432 "$postgres_image")"
 export AGENT_DELIVERY_NATS_URL="nats://$(docker port "$nats_container" 4222/tcp)"
 export AGENT_DELIVERY_NATS_CONTAINER="$nats_container"
