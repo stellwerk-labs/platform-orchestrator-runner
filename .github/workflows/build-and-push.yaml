@@ -75,6 +75,9 @@ jobs:
       - name: Test release publication contract
         run: python3 scripts/candidate-release_test.py
 
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
+
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -205,6 +208,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.ref }}
+
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
 
       - name: Setup Go
         uses: actions/setup-go@v7
@@ -356,6 +362,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
+
       - name: Revalidate stable release and refuse existing publication
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -460,6 +469,9 @@ jobs:
           ref: ${{ inputs.candidate_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
 
       - name: Revalidate candidate and refuse existing publication
         env:

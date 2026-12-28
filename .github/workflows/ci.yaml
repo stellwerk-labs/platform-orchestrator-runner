@@ -92,6 +92,9 @@ jobs:
       - name: Verify Docker excludes private shell inputs and build outputs
         run: python3 scripts/release_build_context_test.py
 
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
+
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -240,6 +243,9 @@ jobs:
         run: |
           version="$(scripts/test-release-version.sh)"
           printf 'RELEASE_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
 
       - name: Setup Go
         uses: actions/setup-go@v7
