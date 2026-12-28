@@ -185,5 +185,5 @@ func TestInfracostBinaryBuildIdentity(t *testing.T) {
 	cmd.Env = []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_CACHE_HOME=" + dir, "INFRACOST_SKIP_UPDATE_CHECK=true", "INFRACOST_DISABLE_ENVFILE=true", "INFRACOST_EVENTSDISABLED=true", "INFRACOST_ENABLE_CLOUD=false", "INFRACOST_ENABLE_CLOUD_UPLOAD=false", "INFRACOST_ENABLE_DASHBOARD=false"}
 	output, err := cmd.Output()
 	require.NoError(t, err)
-	require.Equal(t, "Infracost "+infracostBuild, strings.TrimSpace(string(output)))
+	require.Equal(t, "Infracost "+InfracostBuild, strings.TrimSpace(string(output)))
 }

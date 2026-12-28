@@ -17,7 +17,7 @@ func (r *baseRunner) logCostEstimate(ctx context.Context, data []byte) {
 	if estimate.Monthly == "" {
 		status = "unknown"
 	}
-	attrs := []any{"framework", "infracost", "framework_version", infracostVersion, "framework_build", infracostBuild, "currency", "USD", "estimate_for", "planned_resources", "pricing_source", "infracost_cloud_pricing_api", "catalogue_updated_at", "unknown", "upstream_defaults_possible", true, "resources", estimate.Resources, "priced_resources", estimate.Priced, "free_resources", estimate.Free, "unpriced_resources", estimate.Unpriced, "unknown_resources", estimate.Unknown, "missing_usage_resources", estimate.MissingUsage}
+	attrs := []any{"framework", "infracost", "framework_version", infracostVersion, "framework_build", InfracostBuild, "currency", "USD", "estimate_for", "planned_resources", "pricing_source", "infracost_cloud_pricing_api", "catalogue_updated_at", "unknown", "upstream_defaults_possible", true, "resources", estimate.Resources, "priced_resources", estimate.Priced, "free_resources", estimate.Free, "unpriced_resources", estimate.Unpriced, "unknown_resources", estimate.Unknown, "missing_usage_resources", estimate.MissingUsage}
 	if reason != "" {
 		attrs = append(attrs, "status", "unknown", "reason", reason)
 		slog.WarnContext(ctx, "Monthly infrastructure estimate unavailable", slog.Group("cost_estimation", attrs...))

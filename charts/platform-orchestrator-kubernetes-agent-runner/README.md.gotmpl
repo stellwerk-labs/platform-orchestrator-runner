@@ -22,6 +22,11 @@ helm install runner oci://ghcr.io/stellwerk-labs/charts/platform-orchestrator-ku
 The matching public key must be registered in the Orchestrator's
 `kubernetes-agent` runner configuration.
 
+Chart `{{ .Version }}` defaults to Runner `{{ .AppVersion }}` through
+`Chart.appVersion`. An explicit `image.repository` or `image.tag` remains an
+operator override. Publish this chart only after qualifying the matching
+published Runner image.
+
 ## Edge mode
 
 Use an RWX-capable storage class because the agent-created Jobs and the outbox
@@ -86,6 +91,15 @@ The chart deploys a protected-side HTTPS gateway and broker. The central
 boundary through an approved secret-transfer procedure. Configure the diode
 relay resources separately for both directions. This mode is not qualified
 with a physical diode by the chart test suite.
+
+The bundled broker reuses its existing JetStream claim during the upgrade to
+NATS 2.15.4. Configuration changes roll its Pod. The bootstrap Job uses the
+Runner image to provision and update streams and buckets in place. If you had
+overridden `protectedNatsBootstrap.image` or are retaining values with
+`--reuse-values`, set it to the new Runner image or clear it for the default.
+Operators who configured `protected-nats.container.image` explicitly must
+update the image and digest together. Mirror the matching Runner image and the
+new NATS digest when installing offline.
 
 Native diode relays require `executionMode: native`, `platformOrchestrator.orgId`
 and canonical nonzero `airgap.runnerUuid`. The existing Native branch derives the

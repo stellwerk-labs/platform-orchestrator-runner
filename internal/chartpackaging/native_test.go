@@ -4,6 +4,7 @@ package chartpackaging
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -23,6 +24,11 @@ func render(t *testing.T, values ...string) ([]json.RawMessage, error) {
 	t.Helper()
 	chart, err := filepath.Abs("../../charts/platform-orchestrator-kubernetes-agent-runner")
 	require.NoError(t, err)
+	return renderChart(t, chart, values...)
+}
+
+func renderChart(t *testing.T, chart string, values ...string) ([]json.RawMessage, error) {
+	t.Helper()
 	args := []string{"template", "runner", chart}
 	for _, value := range values {
 		args = append(args, "--set", value)
@@ -30,7 +36,7 @@ func render(t *testing.T, values ...string) ([]json.RawMessage, error) {
 	command := exec.CommandContext(t.Context(), "helm", args...)
 	data, err := command.CombinedOutput()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("helm template: %w\n%s", err, data)
 	}
 	decoder := yaml.NewYAMLOrJSONDecoder(strings.NewReader(string(data)), 4096)
 	var objects []json.RawMessage
@@ -302,26 +308,93 @@ func TestNativeLegacyRendersRemainIdentical(t *testing.T) {
 			}
 			actual, err := render(t, values...)
 			require.NoError(t, err)
-			args := []string{"template", "runner", baseline}
-			for _, value := range values {
-				args = append(args, "--set", value)
-			}
-			data, err := exec.CommandContext(t.Context(), "helm", args...).CombinedOutput()
-			require.NoError(t, err, "%s", data)
-			decoder := yaml.NewYAMLOrJSONDecoder(strings.NewReader(string(data)), 4096)
-			var expected []json.RawMessage
-			for {
-				var object json.RawMessage
-				err = decoder.Decode(&object)
-				if err == io.EOF {
-					break
-				}
-				require.NoError(t, err)
-				if len(object) > 0 && string(object) != "null" {
-					expected = append(expected, object)
-				}
+			expected, err := renderChart(t, baseline, values...)
+			require.NoError(t, err)
+			if mode == "airgap" {
+				// The separate broker upgrade contract covers the intentionally changed NATS resources.
+				expected = withoutProtectedBroker(t, expected)
+				actual = withoutProtectedBroker(t, actual)
 			}
 			require.Equal(t, expected, actual)
 		})
 	}
+}
+
+func withoutProtectedBroker(t *testing.T, objects []json.RawMessage) []json.RawMessage {
+	t.Helper()
+	var agent []json.RawMessage
+	for _, raw := range objects {
+		var object struct {
+			Kind     string
+			Metadata struct {
+				Name   string
+				Labels map[string]string
+			}
+		}
+		require.NoError(t, json.Unmarshal(raw, &object))
+		if object.Metadata.Labels["app.kubernetes.io/name"] == "protected-nats" ||
+			object.Kind == "Job" && strings.Contains(object.Metadata.Name, "-protected-nats-bootstrap-") {
+			continue
+		}
+		agent = append(agent, raw)
+	}
+	return agent
+}
+
+func TestProtectedNATSUpgradeRetainsBrokerIdentityAndClaim(t *testing.T) {
+	baseline := os.Getenv("NATIVE_CHART_BASELINE")
+	require.NotEmpty(t, baseline)
+	values := []string{
+		"platformOrchestrator.orgId=test-org", "platformOrchestrator.runnerId=test-runner",
+		"gateway.privateKeyExistingSecret=identity", "gateway.mode=airgap",
+		"airgap.gatewaySecret=gateway", "airgap.nats.existingSecret=nats",
+		"protected-nats.enabled=true", "protected-nats.container.env.NATS_AUTH_TOKEN.valueFrom.secretKeyRef.name=nats",
+	}
+	current, err := render(t, values...)
+	require.NoError(t, err)
+	old, err := renderChart(t, baseline, values...)
+	require.NoError(t, err)
+	findBroker := func(objects []json.RawMessage) appsv1.StatefulSet {
+		t.Helper()
+		for _, raw := range objects {
+			var broker appsv1.StatefulSet
+			require.NoError(t, json.Unmarshal(raw, &broker))
+			if broker.Kind == "StatefulSet" && broker.Name == "runner-protected-nats" {
+				return broker
+			}
+		}
+		t.Fatal("protected broker StatefulSet missing")
+		return appsv1.StatefulSet{}
+	}
+	before, after := findBroker(old), findBroker(current)
+	require.Equal(t, before.Spec.ServiceName, after.Spec.ServiceName)
+	require.Equal(t, before.Spec.Selector, after.Spec.Selector)
+	require.Len(t, before.Spec.VolumeClaimTemplates, 1)
+	require.Len(t, after.Spec.VolumeClaimTemplates, 1)
+	require.Equal(t, before.Spec.VolumeClaimTemplates[0].Name, after.Spec.VolumeClaimTemplates[0].Name)
+	require.Equal(t, before.Spec.VolumeClaimTemplates[0].Spec, after.Spec.VolumeClaimTemplates[0].Spec)
+	require.NotEmpty(t, after.Spec.Template.Annotations["checksum/config"])
+	require.Len(t, after.Spec.Template.Spec.Containers, 1)
+	require.Equal(t, "nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f", after.Spec.Template.Spec.Containers[0].Image)
+
+	var bootstrap batchv1.Job
+	for _, raw := range current {
+		var metadata struct {
+			Kind     string
+			Metadata struct{ Name string }
+		}
+		require.NoError(t, json.Unmarshal(raw, &metadata))
+		require.NotContains(t, metadata.Metadata.Name, "nats-box")
+		if metadata.Kind == "Job" && strings.Contains(metadata.Metadata.Name, "protected-nats-bootstrap") {
+			require.NoError(t, json.Unmarshal(raw, &bootstrap))
+		}
+	}
+	require.NotEmpty(t, bootstrap.Name)
+	require.LessOrEqual(t, len(bootstrap.Name), 63)
+	require.False(t, *bootstrap.Spec.Template.Spec.AutomountServiceAccountToken)
+	require.Len(t, bootstrap.Spec.Template.Spec.Containers, 1)
+	container := bootstrap.Spec.Template.Spec.Containers[0]
+	require.Equal(t, []string{"/opt/runner/runner"}, container.Command)
+	require.Equal(t, []string{"protected-nats-bootstrap"}, container.Args)
+	require.NotContains(t, container.Image, "nats-box")
 }

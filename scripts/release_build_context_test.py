@@ -18,7 +18,12 @@ class BuildContextTest(unittest.TestCase):
             for name in ("scripts/collect-licenses.sh", "scripts/validate-notices.sh",
                          "scripts/noticecheck/main.go", "scripts/release-notices/opentofu-source.json"):
                 public[name] = (root / name).read_text()
-            private = [".env", ".env.local", ".envrc", ".envrc.local", ".direnv/state", ".git/config", "cover.out"]
+            private = [
+                ".env", ".env.local", ".envrc", ".envrc.local", ".direnv/state", ".git/config", "cover.out",
+                "integration-tests/.score-compose/state.yaml", "integration-tests/compose.yaml",
+                "integration-tests/runner_config.json", "integration-tests/runner-cluster/kubeconfig.yaml",
+                "integration-tests/.result-delivery/runner",
+            ]
             for name, contents in public.items():
                 path = context / name
                 path.parent.mkdir(parents=True, exist_ok=True)

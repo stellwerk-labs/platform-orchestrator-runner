@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/pkg/errors"
+	"github.com/sethvargo/go-envconfig"
 
 	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/config"
 	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/diode"
@@ -133,6 +135,8 @@ func mainInner(ctx context.Context, limitedLogsBuffer *limitedlogsbuffer.Limited
 		}
 	case "rollout-storage-init":
 		return nil, initializeRolloutStorage(ctx)
+	case "protected-nats-bootstrap", "platform-nats-bootstrap":
+		return nil, bootstrapNATS(ctx, mode)
 	case RolloutMode, "rollout-status", "rollout-ready", "rollout-drain":
 		return nil, runRolloutMode(ctx, mode)
 	case RemoteMode:
@@ -173,6 +177,34 @@ func mainInner(ctx context.Context, limitedLogsBuffer *limitedlogsbuffer.Limited
 	default:
 		return nil, errors.Errorf("invalid mode: %s. Must be '%s', '%s', '%s', '%s', '%s', or '%s'", mode, StandardMode, RemoteMode, DiodeExportMode, DiodeImportMode, OutboxFlushMode, GatewayMode)
 	}
+}
+
+func bootstrapNATS(ctx context.Context, mode string) error {
+	token := os.Getenv("NATS_TOKEN")
+	if token == "" {
+		return errors.New("NATS bootstrap requires NATS_TOKEN")
+	}
+	connection, err := natstransport.Connect(natstransport.Config{
+		URL: os.Getenv("NATS_URL"), Token: token,
+		Name: mode, ConnectTimeout: 5 * time.Second,
+	})
+	if err != nil {
+		return errors.New("NATS bootstrap could not connect to the broker")
+	}
+	defer connection.Close()
+
+	js, err := jetstream.New(connection)
+	if err != nil {
+		return errors.New("NATS bootstrap could not initialize JetStream")
+	}
+	if mode == "protected-nats-bootstrap" {
+		return natstransport.BootstrapProtectedBroker(ctx, js)
+	}
+	var limits natstransport.PlatformBrokerLimits
+	if err := envconfig.Process(ctx, &limits); err != nil {
+		return errors.New("NATS bootstrap has missing or invalid platform storage settings")
+	}
+	return natstransport.BootstrapPlatformBroker(ctx, js, limits)
 }
 
 func runGateway(ctx context.Context, cfg *config.GatewayModeConfiguration) error {

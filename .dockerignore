@@ -26,5 +26,8 @@ go.work
 go.work.sum
 .score-compose
 compose.yaml
+integration-tests/.score-compose
+integration-tests/compose.yaml
+integration-tests/.result-delivery
 integration-tests/runner_config.json
 integration-tests/runner-cluster/kubeconfig*.yaml

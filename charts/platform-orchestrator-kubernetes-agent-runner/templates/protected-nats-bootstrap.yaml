@@ -1,44 +1,51 @@
 {{- if index .Values "protected-nats" "enabled" }}
-{{- $bootstrapRevision := printf "%v-%v-%v" .Chart.Version .Values.protectedNatsBootstrap.image (index .Values "protected-nats" "config") | sha256sum | trunc 8 }}
+{{- $spec := include "platform-orchestrator-kubernetes-agent-runner.protectedNatsBootstrapSpec" . }}
+{{- $bootstrapRevision := printf "%s\n%s" .Chart.Version $spec | sha256sum | trunc 8 }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "platform-orchestrator-kubernetes-agent-runner.fullname" . | trunc 29 | trimSuffix "-" }}-protected-nats-bootstrap-{{ $bootstrapRevision }}
+  namespace: {{ include "platform-orchestrator-kubernetes-agent-runner.namespace" . }}
+  labels:
+    {{- include "platform-orchestrator-kubernetes-agent-runner.labels" . | nindent 4 }}
+spec:
+  {{- $spec | nindent 2 }}
+{{- end }}
+
+{{- define "platform-orchestrator-kubernetes-agent-runner.protectedNatsBootstrapSpec" -}}
+{{- $image := .Values.protectedNatsBootstrap.image | default (printf "%s:%s" .Values.image.repository .Chart.AppVersion) }}
 {{- $authSecret := index .Values "protected-nats" "container" "env" "NATS_AUTH_TOKEN" "valueFrom" "secretKeyRef" "name" }}
 {{- $authKey := index .Values "protected-nats" "container" "env" "NATS_AUTH_TOKEN" "valueFrom" "secretKeyRef" "key" }}
 {{- if not $authSecret }}{{ fail "protected-nats requires container.env.NATS_AUTH_TOKEN.valueFrom.secretKeyRef.name" }}{{ end }}
 {{- if not .Values.airgap.nats.existingSecret }}{{ fail "protected-nats requires airgap.nats.existingSecret for gateway and relay clients" }}{{ end }}
 {{- if ne $authSecret .Values.airgap.nats.existingSecret }}{{ fail "protected-nats auth Secret and airgap.nats.existingSecret must name the same Secret" }}{{ end }}
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: {{ include "platform-orchestrator-kubernetes-agent-runner.fullname" . }}-protected-nats-bootstrap-{{ $bootstrapRevision }}
-  namespace: {{ include "platform-orchestrator-kubernetes-agent-runner.namespace" . }}
-  labels:
-    {{- include "platform-orchestrator-kubernetes-agent-runner.labels" . | nindent 4 }}
-spec:
-  backoffLimit: 10
-  ttlSecondsAfterFinished: 300
-  template:
-    metadata:
-      labels:
-        {{- include "platform-orchestrator-kubernetes-agent-runner.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: protected-nats-bootstrap
-    spec:
-      restartPolicy: OnFailure
-      containers:
-        - name: bootstrap
-          image: {{ .Values.protectedNatsBootstrap.image | quote }}
-          env:
-            - name: NATS_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $authSecret }}
-                  key: {{ $authKey }}
-          command: ["sh", "-ec"]
-          args:
-            - |
-              server="nats://{{ .Release.Name }}-protected-nats:4222"
-              auth="--server=$server --token=$NATS_TOKEN"
-              until nats $auth server ping --count=1; do sleep 2; done
-              nats $auth stream add PO_RUNNER_COMMANDS --subjects='po.v1.orgs.*.runners.*.commands' --retention=work --storage=file --replicas=1 --max-age=720h --max-bytes=268435456 --dupe-window=10m --allow-msg-ttl --defaults || nats $auth stream edit PO_RUNNER_COMMANDS --subjects='po.v1.orgs.*.runners.*.commands' --max-age=720h --max-bytes=268435456 --dupe-window=10m --allow-msg-ttl --force
-              nats $auth stream add PO_RUNNER_EVENTS --subjects='po.v1.orgs.*.runners.*.events.>' --retention=limits --storage=file --replicas=1 --max-age=720h --max-bytes=268435456 --dupe-window=10m --allow-msg-ttl --defaults || nats $auth stream edit PO_RUNNER_EVENTS --subjects='po.v1.orgs.*.runners.*.events.>' --max-age=720h --max-bytes=268435456 --dupe-window=10m --allow-msg-ttl --force
-              nats $auth object add PO_RUNNER_LOGS --storage=file --replicas=1 --ttl=720h --max-bucket-size=536870912 || nats $auth object edit PO_RUNNER_LOGS --replicas=1 --ttl=720h --max-bucket-size=536870912
-              nats $auth object add PO_RUNNER_BUNDLES --storage=file --replicas=1 --ttl=744h --max-bucket-size=805306368 || nats $auth object edit PO_RUNNER_BUNDLES --replicas=1 --ttl=744h --max-bucket-size=805306368
+backoffLimit: 10
+template:
+  metadata:
+    labels:
+      {{- include "platform-orchestrator-kubernetes-agent-runner.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: protected-nats-bootstrap
+  spec:
+    restartPolicy: OnFailure
+    automountServiceAccountToken: false
+    {{- with .Values.imagePullSecrets }}
+    imagePullSecrets:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    containers:
+      - name: bootstrap
+        image: {{ $image | quote }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        command: ["/opt/runner/runner"]
+        args: ["protected-nats-bootstrap"]
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 10 }}
+        env:
+          - name: NATS_URL
+            value: {{ printf "nats://%s-protected-nats:4222" .Release.Name | quote }}
+          - name: NATS_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: {{ $authSecret | quote }}
+                key: {{ $authKey | quote }}
 {{- end }}

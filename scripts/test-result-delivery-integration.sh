@@ -2,7 +2,7 @@
 set -eu
 
 # This broker is private to this invocation. Never reuse a live or shared NATS URL.
-image="${RESULT_DELIVERY_NATS_IMAGE:-nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7}"
+image="${RESULT_DELIVERY_NATS_IMAGE:-nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f}"
 container=""
 cleanup() {
     if [ -n "$container" ]; then

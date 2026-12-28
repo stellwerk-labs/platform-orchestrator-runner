@@ -44,7 +44,7 @@ type CostComparison struct {
 // ComparePlanCosts prices two sanitized views of one immutable Plan snapshot.
 // It deliberately does not compare to a historical estimate or parse tool logs.
 func ComparePlanCosts(ctx context.Context, configuration CostConfiguration, plan []byte) CostComparison {
-	result := CostComparison{Version: "stellwerk.cost/v1", Estimator: "infracost", Build: infracostBuild,
+	result := CostComparison{Version: "stellwerk.cost/v1", Estimator: "infracost", Build: InfracostBuild,
 		Currency: "USD", Status: "unknown", GeneratedAt: time.Now().UTC()}
 	before, after, reason := comparisonViews(plan)
 	if reason != "" {

@@ -11,8 +11,17 @@ but minutes later. The new value `native.resources` sets this limit and override
 `resources`. If you have already raised `resources.limits.memory` for native
 workers, set `native.resources.limits.memory` instead, at least as high as your
 memory request. Raise it further if your modules use large providers. With
-`--reuse-values`, Helm keeps the old limit, so set the new value yourself. Other
-agents are unchanged.
+`--reuse-values`, Helm keeps the old limit, so set the new value yourself.
+
+The optional protected broker uses NATS 2.15.4 and retains its JetStream volume.
+Its bootstrap runs from the matching Runner image. Clear a retained
+`protectedNatsBootstrap.image` override or point it at that Runner image
+before upgrading. Mirror the pinned broker digest and new Runner image for
+offline sites. The default installation no longer runs a standalone NATS
+toolbox or reloader. A configuration change rolls the broker Pod. Take a
+JetStream backup before upgrading. For clustered overrides, use NATS 2.14.7 or
+later before moving to 2.15.4 and follow the
+[NATS 2.15 upgrade guide](https://docs.nats.io/release-notes/upgrade-to-2.15).
 
 Finish or cancel runs that retain a saved OpenTofu plan before upgrading.
 Plans from the previous bundled build require a replan. Native agents need an

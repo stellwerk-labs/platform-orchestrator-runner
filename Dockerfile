@@ -1,4 +1,8 @@
-FROM alpine:3.23.7@sha256:eaa20f3de212fa5cda0c64dc715b55ce28619928536d0d2a97ec1a922c1edce8 AS legacy-tofu
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS alpine
+
+RUN apk --no-cache upgrade && apk --no-cache add 'busybox>=1.38.0-r13'
+
+FROM alpine AS legacy-tofu
 
 RUN apk --no-cache add curl gpg gpg-agent
 
@@ -14,7 +18,11 @@ RUN set -eu; \
     --gpg-key-id E3E6E43D84CB852EADB0051D0C0AF313E5FD9F80 \
     --install-path /legacy --symlink-path -
 
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:f473c015711368d851c672cbbffac9492ca04923772cac4ca142e41a1c18f183 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.25@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build-go
+
+RUN apk --no-cache upgrade && apk --no-cache add 'busybox>=1.38.0-r13'
+
+FROM build-go AS builder
 
 WORKDIR /app
 
@@ -30,7 +38,7 @@ RUN --mount=target=. \
     --mount=type=cache,target=/root/.cache/go-build \
     GOARCH="$TARGETARCH" go build -trimpath -ldflags=-w -o /opt/runner/runner ./cmd/runner
 
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:f473c015711368d851c672cbbffac9492ca04923772cac4ca142e41a1c18f183 AS tofu
+FROM build-go AS tofu
 
 WORKDIR /app
 COPY . .
@@ -82,7 +90,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     GOARCH="$TARGETARCH" go test -tags=integration -c -o /opt/runner/artifact-tests ./internal/runner
 
-FROM alpine:3.23.7@sha256:eaa20f3de212fa5cda0c64dc715b55ce28619928536d0d2a97ec1a922c1edce8 AS artifact-integration
+FROM alpine AS artifact-integration
 
 RUN apk add --no-cache git
 COPY --from=artifact-test-builder /opt/runner/artifact-tests /opt/runner/artifact-tests
@@ -96,14 +104,13 @@ RUN --network=none IAC_LEGACY_BINARY=/opt/runner/legacy-tofu \
 RUN --network=none IAC_TEST_BINARIES=tofu \
     /opt/runner/artifact-tests -test.run '^TestObservationHTTPBackendLocksCancellationAndNoStateWrites$' -test.v
 
-FROM alpine:3.23.7@sha256:eaa20f3de212fa5cda0c64dc715b55ce28619928536d0d2a97ec1a922c1edce8 AS final
+FROM alpine AS final
 
-LABEL org.opencontainers.image.source="https://github.com/stellwerk-labs/platform-orchestrator-runner"
+ARG RELEASE_VERSION
+LABEL org.opencontainers.image.source="https://github.com/stellwerk-labs/platform-orchestrator-runner" \
+      org.opencontainers.image.version="$RELEASE_VERSION"
 
-# The base image still ships vulnerable versions of these packages. The minimum versions make the build fail
-# instead of using those. Drop the minimums once the pinned base image includes the fixes.
-RUN apk add --no-cache git openssh-client \
-    'busybox>=1.37.0-r34' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'zlib>=1.4-r0'
+RUN apk add --no-cache git openssh-client
 
 ARG NOBODY_UID=65534
 ARG NOBODY_GID=65534

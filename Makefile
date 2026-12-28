@@ -38,15 +38,17 @@ KIND_GATEWAY_E2E_CLUSTER ?= po-nats-spike
 KIND_GATEWAY_E2E_CONTEXT ?= kind-$(KIND_GATEWAY_E2E_CLUSTER)
 KIND_GATEWAY_E2E_GOARCH ?= $(shell go env GOARCH)
 KIND_GATEWAY_E2E_IMAGE ?= platform-orchestrator-runner:gateway-e2e
+KIND_GATEWAY_E2E_BASE_IMAGE ?=
 KIND_GATEWAY_E2E_NATS_URL ?= nats://127.0.0.1:24223
 KIND_GATEWAY_E2E_NATS_IN_CLUSTER_URL ?= nats://nats.po-nats-e2e.svc.cluster.local:4222
 
 ## Build the workspace runner and prove a real HTTPS-gateway deployment on an existing isolated Kind cluster
 .PHONY: test-kind-gateway-e2e
 test-kind-gateway-e2e:
+	@test -n "$(KIND_GATEWAY_E2E_BASE_IMAGE)" || { echo "Set KIND_GATEWAY_E2E_BASE_IMAGE to the qualified Runner image."; exit 1; }
 	mkdir -p integration-tests/.kind-e2e
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(KIND_GATEWAY_E2E_GOARCH) go build -o integration-tests/.kind-e2e/runner ./cmd/runner
-	docker build -f integration-tests/kind-e2e.Dockerfile -t $(KIND_GATEWAY_E2E_IMAGE) .
+	docker build -f integration-tests/kind-e2e.Dockerfile --build-arg BASE_IMAGE="$(KIND_GATEWAY_E2E_BASE_IMAGE)" -t $(KIND_GATEWAY_E2E_IMAGE) .
 	kind load docker-image --name $(KIND_GATEWAY_E2E_CLUSTER) $(KIND_GATEWAY_E2E_IMAGE)
 	kind export kubeconfig --name $(KIND_GATEWAY_E2E_CLUSTER) --kubeconfig integration-tests/.kind-e2e/kubeconfig.yaml
 	PO_GATEWAY_KIND_E2E=1 \
