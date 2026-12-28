@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise real production collectors and actual notice bytes, without mock tools."""
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ class Notices(unittest.TestCase):
             raise RuntimeError("prepare authenticated OpenTofu source and both target binaries before the notice suite")
         cls.opentofu_binaries = {arch: os.environ["OPENTOFU_BINARY_"+arch.upper()] for arch in ("amd64", "arm64")}
         cls.workspace = tempfile.TemporaryDirectory(prefix="runner-notices-")
+        cls.addClassCleanup(cls.workspace.cleanup)
         cls.work = Path(cls.workspace.name)
         cls.env = {**os.environ, "GOTOOLCHAIN": "go1.26.12", "GOWORK": "off", "GOENV": "off", "CGO_ENABLED": "0", "PYTHONDONTWRITEBYTECODE": "1"}
         for key in ("GOOS", "GOARCH", "GOAMD64", "GOARM64", "GOFLAGS", "GOEXPERIMENT"):
@@ -43,10 +45,6 @@ class Notices(unittest.TestCase):
             env = {**cls.env, "INFRACOST_BINARY": cls.binaries[arch], "GOARCH": arch, "OPENTOFU_BINARY": cls.opentofu_binaries[arch]}
             subprocess.run(["sh", "scripts/collect-licenses.sh", str(cls.work / arch), "./cmd/runner"], cwd=ROOT, env=env, check=True, timeout=180)
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.workspace.cleanup()
-
     def check(self, bundle, arch="arm64", binary=None, opentofu_binary=None):
         return subprocess.run([str(self.checker), str(bundle), str(ROOT), arch], cwd=ROOT, env={**self.env, "INFRACOST_BINARY": binary or self.binaries[arch], "OPENTOFU_BINARY": opentofu_binary or self.opentofu_binaries[arch]}, capture_output=True)
 
@@ -60,12 +58,12 @@ class Notices(unittest.TestCase):
                 rows.append(hashlib.sha256(path.read_bytes()).hexdigest() + "  ./" + path.relative_to(bundle).as_posix())
         (bundle / "manifest.sha256").write_text("\n".join(rows) + "\n")
 
+    @contextmanager
     def copy(self):
-        owned = tempfile.TemporaryDirectory(dir=self.work)
-        self.addCleanup(owned.cleanup)
-        destination = Path(owned.name) / "bundle"
-        shutil.copytree(self.work / "arm64", destination)
-        return destination
+        with tempfile.TemporaryDirectory(dir=self.work) as owned:
+            destination = Path(owned) / "bundle"
+            shutil.copytree(self.work / "arm64", destination)
+            yield destination
 
     def test_real_both_target_closures(self):
         for arch in ("amd64", "arm64"):
@@ -80,8 +78,7 @@ class Notices(unittest.TestCase):
     def test_corresponding_source_cannot_be_omitted_or_emptied(self):
         for vendor in ("infracost", "opentofu"):
             for missing in (False, True):
-                with self.subTest(vendor=vendor, missing=missing):
-                    bundle = self.copy()
+                with self.subTest(vendor=vendor, missing=missing), self.copy() as bundle:
                     archive = bundle / vendor / "corresponding-source.tar.gz"
                     if missing:
                         archive.unlink()
@@ -93,8 +90,7 @@ class Notices(unittest.TestCase):
 
     def test_actual_final_copy_rejects_corruption_missing_extra_and_links(self):
         for kind in ("corrupt", "missing", "extra", "link"):
-            with self.subTest(kind=kind):
-                bundle = self.copy()
+            with self.subTest(kind=kind), self.copy() as bundle:
                 if kind == "corrupt":
                     with (bundle / "application/LICENSE").open("ab") as stream:
                         stream.write(b"changed")
@@ -108,8 +104,7 @@ class Notices(unittest.TestCase):
 
     def test_actual_provenance_rejects_changed_identity_and_duplicate_fields(self):
         for kind in ("commit", "sum", "blob", "duplicate", "unknown"):
-            with self.subTest(kind=kind):
-                bundle = self.copy()
+            with self.subTest(kind=kind), self.copy() as bundle:
                 path = bundle / "github.com/stellwerk-labs/golib/hmessaging/LICENSE.provenance"
                 data = json.loads(path.read_text())
                 if kind == "commit":
@@ -131,8 +126,7 @@ class Notices(unittest.TestCase):
         for vendor, names in (("infracost", ("LICENSE", "SOURCE.json", "infracost.spdx.json", "modules.txt", "buildinfo.txt", "corresponding-source.tar.gz")),
                               ("opentofu", ("LICENSE", "SOURCE.json", "modules.txt", "buildinfo.txt", "build/BUILD.json", "corresponding-source.tar.gz", "dependencies/github.com/jmespath/go-jmespath/LICENSE", "dependencies/github.com/jmespath/go-jmespath/APACHE-2.0.txt"))):
             for name in names:
-                with self.subTest(vendor=vendor, name=name):
-                    bundle = self.copy()
+                with self.subTest(vendor=vendor, name=name), self.copy() as bundle:
                     (bundle / vendor / name).write_text("changed")
                     self.assertNotEqual(self.final(bundle).returncode, 0)
                     self.rehash(bundle)
@@ -142,8 +136,7 @@ class Notices(unittest.TestCase):
 
     def test_real_closure_rejects_missing_dependency_wrong_graph_and_target(self):
         for kind in ("dependency", "graph", "target", "application", "vendor-source"):
-            with self.subTest(kind=kind):
-                bundle = self.copy()
+            with self.subTest(kind=kind), self.copy() as bundle:
                 if kind == "dependency":
                     shutil.rmtree(bundle / "github.com/stellwerk-labs/golib/hnats")
                 elif kind == "graph":

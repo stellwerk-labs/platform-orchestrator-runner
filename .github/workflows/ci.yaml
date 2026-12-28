@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches-ignore:
       - "release/module-management-rc.*"
@@ -15,7 +16,7 @@ jobs:
   native-kubernetes-backend:
     name: Native Kubernetes state backend
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
@@ -41,8 +42,8 @@ jobs:
           echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $tools/kind" | sha256sum -c -
           chmod 0755 "$tools/kind"
           curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --max-time 120 \
-            https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_linux_amd64.zip -o "$tools/terraform.zip"
-          echo "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b  $tools/terraform.zip" | sha256sum -c -
+            https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip -o "$tools/terraform.zip"
+          echo "c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510  $tools/terraform.zip" | sha256sum -c -
           unzip -q "$tools/terraform.zip" terraform -d "$tools"
           rm "$tools/terraform.zip"
           echo "$tools" >> "$GITHUB_PATH"
@@ -91,6 +92,9 @@ jobs:
       - name: Verify Docker excludes private shell inputs and build outputs
         run: python3 scripts/release_build_context_test.py
 
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
+
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -132,7 +136,8 @@ jobs:
         run: |
           sh scripts/install-go-licenses.sh "$RUNNER_TEMP/notice-tools"
           export PATH="$RUNNER_TEMP/notice-tools:$PATH"
-          python3 -B scripts/notices_test.py
+          df -h "$RUNNER_TEMP"
+          TMPDIR="$RUNNER_TEMP" python3 -B scripts/notices_test.py
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -146,8 +151,8 @@ jobs:
           test -f "$test_tools/tofu"
           test -f "$test_tools/infracost"
           curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --max-time 120 \
-            https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_linux_amd64.zip -o "$test_tools/terraform.zip"
-          echo "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b  $test_tools/terraform.zip" | sha256sum -c -
+            https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip -o "$test_tools/terraform.zip"
+          echo "c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510  $test_tools/terraform.zip" | sha256sum -c -
           unzip -q "$test_tools/terraform.zip" terraform -d "$test_tools"
           rm "$test_tools/terraform.zip"
           chmod 0755 "$test_tools/tofu" "$test_tools/infracost" "$test_tools/terraform"
@@ -164,13 +169,13 @@ jobs:
       - name: Qualify native pipeline delivery with real Gateway and NATS
         timeout-minutes: 5
         run: |
-          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
+          docker pull nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
           make test-agent-delivery-integration
 
       - name: Prove result delivery after a real apply when the result request is lost
         timeout-minutes: 5
         run: |
-          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
+          docker pull nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
           make test-result-delivery-integration
 
       - name: Refuse unsupported native NATS custody mutation
@@ -182,12 +187,14 @@ jobs:
       - name: Qualify shared pipeline queue and worker fencing
         timeout-minutes: 30
         run: |
-          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
-          docker pull postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+          docker pull nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
+          docker pull postgres@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
           make test-rollout-ha-integration
 
       - name: Check shipped Runner and OpenTofu executables
-        run: docker buildx build --no-cache-filter security --target final --build-arg RELEASE_VERSION=v3.3.1 --sbom=true --provenance=mode=max --output "type=oci,dest=$RUNNER_TEMP/runner-final-preflight.tar" .
+        run: |
+          version="$(scripts/test-release-version.sh)"
+          docker buildx build --no-cache-filter security --target final --build-arg RELEASE_VERSION="$version" --sbom=true --provenance=mode=max --output type=cacheonly .
 
       - name: Execute legacy artifact upgrade and rollback with the shipped OpenTofu
         run: docker build --target artifact-integration .
@@ -215,18 +222,30 @@ jobs:
       CP_IMAGE: ${{ vars.CORE_CP_INTEGRATION_IMAGE }}
       IAM_IMAGE: ${{ vars.CORE_IAM_INTEGRATION_IMAGE }}
       DP_IMAGE: ${{ vars.CORE_DP_INTEGRATION_IMAGE }}
-      RELEASE_VERSION: v3.3.1
     steps:
       - name: Require the compatible Core candidate image set
         shell: bash
         run: |
           for image_variable in CP_IMAGE IAM_IMAGE DP_IMAGE; do
-            if [[ ! "${!image_variable}" =~ @sha256:[0-9a-f]{64}$ ]]; then
+            service=${image_variable%_IMAGE}
+            service=${service,,}
+            ref="^ghcr\.io/(stellwerk-labs/platform-orchestrator-${service}|jayonthenet/platform-orchestrator-${service}-enterprise)@sha256:[0-9a-f]{64}$"
+            if [[ ! "${!image_variable}" =~ $ref ]]; then
               echo "::error::Set CORE_${image_variable%_IMAGE}_INTEGRATION_IMAGE to the compatible image digest recorded in the OSS release manifest. Pre-module-management fallback images are not valid."
               exit 1
             fi
           done
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set the tested Runner version from the checked-out chart
+        run: |
+          version="$(scripts/test-release-version.sh)"
+          printf 'RELEASE_VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
 
       - name: Setup Go
         uses: actions/setup-go@v7
@@ -261,7 +280,7 @@ jobs:
         uses: score-spec/setup-score@v3.2.4
         with:
           file: score-compose
-          version: latest
+          version: 0.52.0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - run: score-compose --version
@@ -291,7 +310,7 @@ jobs:
   lint-commits:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.actor != 'dependabot[bot]' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
+    if: github.event_name == 'push' && github.actor != 'dependabot[bot]' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master'
     permissions:
       contents: read
     steps:
@@ -365,7 +384,7 @@ jobs:
     - name: Install Helm
       uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
       with:
-        version: '4.3.0'
+        version: '4.3.3'
 
     - name: Build chart dependencies
       run: |

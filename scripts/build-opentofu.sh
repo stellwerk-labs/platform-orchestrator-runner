@@ -18,5 +18,5 @@ cd "$source_dir"
 # -w drops only DWARF. Never add -s: symbols are required by the binary scanner.
 # This is not an official build.
 "$go_binary" build -p=1 -mod=readonly -trimpath -buildvcs=false \
- -ldflags='-w -X github.com/opentofu/opentofu/version.rawVersion=1.13.9-stellwerk.remediation.20261211.1 -X github.com/opentofu/opentofu/version.dev=no' \
+ -ldflags='-w -X github.com/opentofu/opentofu/version.rawVersion=1.13.13-stellwerk.remediation.20261228.1 -X github.com/opentofu/opentofu/version.dev=no' \
  -o "$output" ./cmd/tofu

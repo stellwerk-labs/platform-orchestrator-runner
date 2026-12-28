@@ -4,8 +4,8 @@ umask 077
 test -x "${INFRACOST_TEST_BINARY:?pinned Infracost binary required}"
 
 # Every service and journal belongs to this invocation. No live endpoint is read.
-nats_image="${HA_TEST_NATS_IMAGE:-nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7}"
-postgres_image="${HA_TEST_POSTGRES_IMAGE:-postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e}"
+nats_image="${HA_TEST_NATS_IMAGE:-nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f}"
+postgres_image="${HA_TEST_POSTGRES_IMAGE:-postgres@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0}"
 private_dir="$(mktemp -d "${TMPDIR:-/tmp}/stellwerk-rollout-ha.XXXXXX")"
 nats_container=""
 postgres_container=""
@@ -42,7 +42,9 @@ path=Path(sys.argv[1])/"postgres.env"
 path.write_text("POSTGRES_USER=runner_ha_test\nPOSTGRES_DB=runner_ha_test\nPOSTGRES_PASSWORD="+secrets.token_hex(24)+"\n")
 path.chmod(0o600)
 PY
-nats_container="$(docker run --detach --pull=never --label com.stellwerk.test=rollout-ha -p 127.0.0.1::4222 "$nats_image" -js -sd /data)"
+nats_container="$(docker run --detach --pull=never \
+    --mount "type=bind,src=$PWD/integration-tests/nats-test.conf,dst=/runner-test-nats.conf,readonly" \
+    --label com.stellwerk.test=rollout-ha -p 127.0.0.1::4222 "$nats_image" --config /runner-test-nats.conf)"
 postgres_container="$(docker run --detach --pull=never --label com.stellwerk.test=rollout-ha --env-file "$private_dir/postgres.env" -p 127.0.0.1::5432 "$postgres_image")"
 export AGENT_DELIVERY_NATS_URL="nats://$(docker port "$nats_container" 4222/tcp)"
 export AGENT_DELIVERY_NATS_CONTAINER="$nats_container"

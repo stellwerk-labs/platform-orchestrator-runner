@@ -1,6 +1,6 @@
 module github.com/opentofu/opentofu
 
-go 1.27.3
+go 1.27.5
 
 // At the time of adding this configuration, the new Go feature introduced here https://github.com/golang/go/issues/67061,
 // was having a good amount of issues linked to, affecting AWS Firewall, GCP various services and a lot more.
@@ -111,9 +111,9 @@ require (
 	google.golang.org/api v0.293.0
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
-	k8s.io/api v0.36.3
-	k8s.io/apimachinery v0.36.3
-	k8s.io/client-go v0.36.3
+	k8s.io/api v0.36.8
+	k8s.io/apimachinery v0.36.8
+	k8s.io/client-go v0.36.8
 	k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3
 	oras.land/oras-go/v2 v2.6.2
 )
@@ -275,6 +275,8 @@ require (
 )
 
 replace github.com/hashicorp/hcl/v2 v2.20.1 => github.com/opentofu/hcl/v2 v2.20.2-0.20260427110253-11bc5ebf0f63
+
+replace github.com/hashicorp/go-getter v1.8.8 => ./go-vendor/go-getter
 
 tool (
 	github.com/mitchellh/gox

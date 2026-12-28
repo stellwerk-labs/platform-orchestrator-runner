@@ -2,6 +2,7 @@ package rolloutexec
 
 import (
 	"context"
+
 	"github.com/stellwerk-labs/platform-orchestrator-runner/internal/runner"
 )
 
@@ -30,7 +31,7 @@ func (e *Executor) costIdentity() *costIdentity {
 	if endpoint == "" {
 		endpoint = "https://pricing.api.infracost.io"
 	}
-	return &costIdentity{PricingAccess: e.PricingCapability(), Version: "v0.10.51+stellwerk.2", BinaryDigest: executableDigest(binary), Endpoint: endpoint}
+	return &costIdentity{PricingAccess: e.PricingCapability(), Version: runner.InfracostBuild, BinaryDigest: executableDigest(binary), Endpoint: endpoint}
 }
 
 func (e *Executor) PricingCapability() string {

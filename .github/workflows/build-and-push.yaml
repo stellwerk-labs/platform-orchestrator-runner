@@ -75,6 +75,9 @@ jobs:
       - name: Test release publication contract
         run: python3 scripts/candidate-release_test.py
 
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
+
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
@@ -112,7 +115,8 @@ jobs:
         run: |
           sh scripts/install-go-licenses.sh "$RUNNER_TEMP/notice-tools"
           export PATH="$RUNNER_TEMP/notice-tools:$PATH"
-          python3 -B scripts/notices_test.py
+          df -h "$RUNNER_TEMP"
+          TMPDIR="$RUNNER_TEMP" python3 -B scripts/notices_test.py
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -126,8 +130,8 @@ jobs:
           test -f "$test_tools/tofu"
           test -f "$test_tools/infracost"
           curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 20 --max-time 120 \
-            https://releases.hashicorp.com/terraform/1.17.2/terraform_1.17.2_linux_amd64.zip -o "$test_tools/terraform.zip"
-          echo "e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b  $test_tools/terraform.zip" | sha256sum -c -
+            https://releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_linux_amd64.zip -o "$test_tools/terraform.zip"
+          echo "c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510  $test_tools/terraform.zip" | sha256sum -c -
           unzip -q "$test_tools/terraform.zip" terraform -d "$test_tools"
           rm "$test_tools/terraform.zip"
           chmod 0755 "$test_tools/tofu" "$test_tools/infracost" "$test_tools/terraform"
@@ -143,20 +147,20 @@ jobs:
       - name: Qualify native pipeline delivery with real Gateway and NATS
         timeout-minutes: 5
         run: |
-          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
+          docker pull nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
           make test-agent-delivery-integration
 
       - name: Qualify shared pipeline queue and worker fencing
         timeout-minutes: 30
         run: |
-          docker pull nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7
-          docker pull postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+          docker pull nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
+          docker pull postgres@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
           make test-rollout-ha-integration
 
       - name: Check shipped Runner and OpenTofu executables
         env:
           RELEASE_VERSION: ${{ inputs.candidate_tag || github.ref_name }}
-        run: docker buildx build --no-cache-filter security --target final --build-arg RELEASE_VERSION="$RELEASE_VERSION" --sbom=true --provenance=mode=max --output "type=oci,dest=$RUNNER_TEMP/runner-final-preflight.tar" .
+        run: docker buildx build --no-cache-filter security --target final --build-arg RELEASE_VERSION="$RELEASE_VERSION" --sbom=true --provenance=mode=max --output type=cacheonly .
 
       - name: Execute legacy artifact upgrade and rollback with the shipped OpenTofu
         run: docker build --target artifact-integration .
@@ -191,7 +195,10 @@ jobs:
         shell: bash
         run: |
           for image_variable in CP_IMAGE IAM_IMAGE DP_IMAGE; do
-            if [[ ! "${!image_variable}" =~ @sha256:[0-9a-f]{64}$ ]]; then
+            service=${image_variable%_IMAGE}
+            service=${service,,}
+            ref="^ghcr\.io/(stellwerk-labs/platform-orchestrator-${service}|jayonthenet/platform-orchestrator-${service}-enterprise)@sha256:[0-9a-f]{64}$"
+            if [[ ! "${!image_variable}" =~ $ref ]]; then
               echo "::error::Set CORE_${image_variable%_IMAGE}_INTEGRATION_IMAGE to the compatible image digest recorded in the OSS release manifest. Pre-module-management fallback images are not valid."
               exit 1
             fi
@@ -201,6 +208,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_sha || github.ref }}
+
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
 
       - name: Setup Go
         uses: actions/setup-go@v7
@@ -235,7 +245,7 @@ jobs:
         uses: score-spec/setup-score@v3.2.4
         with:
           file: score-compose
-          version: latest
+          version: 0.52.0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - run: score-compose --version
@@ -281,7 +291,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
         with:
-          version: "4.3.0"
+          version: "4.3.3"
 
       - name: Build chart dependencies
         run: |
@@ -352,6 +362,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
+
       - name: Revalidate stable release and refuse existing publication
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -409,6 +422,21 @@ jobs:
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker buildx imagetools inspect "ghcr.io/stellwerk-labs/platform-orchestrator-runner@$IMAGE_DIGEST"
 
+      - name: Record verified publisher image identity
+        env:
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          jq -n --arg digest "$IMAGE_DIGEST" --arg version "$RELEASE_VERSION"             --arg source "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT"             '{digest:$digest,version:$version,source:$source,run:$run,attempt:$attempt}' > "$RUNNER_TEMP/verified-image.json"
+
+      - name: Retain verified publisher image identity
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: verified-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-image.json
+          if-no-files-found: error
+
       - name: Publish verified stable GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -441,6 +469,9 @@ jobs:
           ref: ${{ inputs.candidate_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Reclaim unused SDK space on this GitHub-hosted worker
+        run: bash .github/scripts/reclaim-unused-sdk-space.sh
 
       - name: Revalidate candidate and refuse existing publication
         env:

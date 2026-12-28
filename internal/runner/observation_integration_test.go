@@ -108,8 +108,9 @@ output "sensitive" {
 				locked, err := os.OpenFile(filepath.Join(dir, "terraform.tfstate"), os.O_RDWR, 0600)
 				require.NoError(t, err)
 				defer locked.Close()
-				require.NoError(t, syscall.Flock(int(locked.Fd()), syscall.LOCK_EX|syscall.LOCK_NB))
-				defer syscall.Flock(int(locked.Fd()), syscall.LOCK_UN)
+				// The CLI subprocesses use POSIX record locks on the local state file.
+				lock := syscall.Flock_t{Type: syscall.F_WRLCK}
+				require.NoError(t, syscall.FcntlFlock(locked.Fd(), syscall.F_SETLK, &lock))
 				result, err := r.Observe(ctx)
 				require.Error(t, err)
 				require.Nil(t, result)

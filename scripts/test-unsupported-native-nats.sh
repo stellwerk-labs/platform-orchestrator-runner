@@ -23,7 +23,9 @@ case "$tests" in
     *TestUnsupportedNATSPreservesNativeCustodyAndLegacyDelivery*) ;;
     *) printf 'Required unsupported native broker regression is missing\n' >&2; exit 1 ;;
 esac
-container="$(docker run --detach --pull=never --label com.stellwerk.test=unsupported-native-nats -p 127.0.0.1::4222 "$image" -js -sd /data)"
+container="$(docker run --detach --pull=never \
+    --mount "type=bind,src=$PWD/integration-tests/nats-test.conf,dst=/runner-test-nats.conf,readonly" \
+    --label com.stellwerk.test=unsupported-native-nats -p 127.0.0.1::4222 "$image" --config /runner-test-nats.conf)"
 export UNSUPPORTED_NATS_URL="nats://$(docker port "$container" 4222/tcp)"
 export UNSUPPORTED_NATS_ISOLATED=1
 GOWORK=off go test -race -tags=integration ./internal/natstransport -run '^TestUnsupportedNATSPreservesNativeCustodyAndLegacyDelivery$' -count=1 -timeout=60s -v

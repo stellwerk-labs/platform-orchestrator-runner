@@ -87,3 +87,10 @@ publisher can satisfy that wrapper's baseline contract without changing the
 checkout or relaxing the original legacy resource comparison.
 
 - Runner's recursive `prepare-integration-tests` Make forwards a caller-supplied build prefix to the image recipe. Image tagging, Compose preparation and test execution each have their own untouched commands.
+
+## 2026-12-23: Moving the OpenTofu pin
+
+Compare the `replace` directives of the new upstream `go.mod` first. A replacement by a directory with its own `go.mod` is missing from the Go module archive.
+To check which dependency fixes are still needed, build the untouched upstream tag, run the pinned `govulncheck` on that binary, raise only the modules it names and compare the result with `scripts/opentofu-inputs/go.mod`.
+The receipt hashes depend on each other. First finish the manifests, `build-opentofu.sh`, `opentofu-corresponding-source.txt` and `BUILD.json`, and set `opentofuBuildHash`, or the preparation step refuses. Then set `opentofuSourceHash` for the current `opentofu-source.json`, or the collector stops before it writes the archive. Last, put the reported archive hash into `correspondingSourceSHA256` and update `opentofuSourceHash` again. `validate-notices.sh` holds the same two receipt hashes.
+An unchanged Infracost pin builds to the same bytes as the published image, on both architectures.

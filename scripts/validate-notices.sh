@@ -10,18 +10,18 @@ test -z "$(find "$bundle" -type l -print)"
 test "$(sha256sum "$bundle/opentofu/LICENSE" | cut -d ' ' -f 1)" = 142b957651baf401646dd7f3d855cb7c4f6f0921d645faa27e7cb540bc33cf4c
 test "$(sha256sum "$bundle/opentofu/dependencies/github.com/jmespath/go-jmespath/LICENSE" | cut -d ' ' -f 1)" = 03cfaf331a260694d06227a589cdd2b5fcfab474697b72e250736696c313655a
 test "$(sha256sum "$bundle/opentofu/dependencies/github.com/jmespath/go-jmespath/APACHE-2.0.txt" | cut -d ' ' -f 1)" = 1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40
-test "$(sha256sum "$bundle/opentofu/SOURCE.json" | cut -d ' ' -f 1)" = 57ac4f1b5898afed204623baec4024b6f7f1f7aba9819f7ccfa199d748b433f9
-test "$(sha256sum "$bundle/opentofu/build/BUILD.json" | cut -d ' ' -f 1)" = 97e2866f015123f2c762afeeda548bfb23a227e589f882c64a5278f6f2947443
+test "$(sha256sum "$bundle/opentofu/SOURCE.json" | cut -d ' ' -f 1)" = fa5f2958007d98867a11843223a3214e9997d7a75c82a659f0e86dc9e287b689
+test "$(sha256sum "$bundle/opentofu/build/BUILD.json" | cut -d ' ' -f 1)" = e21fb8e05303b6b9143274988b5b137695d2a4a1fdeec0476742a37b13c27dda
 test "$(sha256sum "${OPENTOFU_BINARY:-/usr/local/bin/tofu}" | cut -d ' ' -f 1)" = "$(cat "$bundle/opentofu/binary.sha256")"
 target="$(cat "$bundle/target.txt")"
 case "$target" in linux/amd64|linux/arm64) ;; *) exit 1 ;; esac
-expected_source="$(awk -v key="\"$target\":" '$1 == key {gsub(/[\",]/,"",$2); print $2}' "$bundle/opentofu/SOURCE.json")"
+expected_source="$(awk -v key="\"$target\":" '$1 == key {gsub(/[",]/,"",$2); print $2}' "$bundle/opentofu/SOURCE.json")"
 printf '%s\n' "$expected_source" | grep -Eq '^[0-9a-f]{64}$'
 test "$(sha256sum "$bundle/opentofu/corresponding-source.tar.gz" | cut -d ' ' -f 1)" = "$expected_source"
 test "$(sha256sum "$bundle/infracost/LICENSE" | cut -d ' ' -f 1)" = de34de041a08b4396b411d3c173132bbcafe902f90307cca5cc00aae00ae6bad
 test "$(sha256sum "${INFRACOST_BINARY:-/opt/runner/infracost}" | cut -d ' ' -f 1)" = "$(cat "$bundle/infracost/binary.sha256")"
-test "$(sha256sum "$bundle/infracost/SOURCE.json" | cut -d ' ' -f 1)" = d1eaddd39555f68cff16a3db299f91a307046165062114c6edf05d071aee609d
-test "$(sha256sum "$bundle/infracost/build/PATCHES.json" | cut -d ' ' -f 1)" = e4eb05deedf1a5d8d6881e5b51dd9e1921afae50d657cc42cb9fff857ff5fa83
+test "$(sha256sum "$bundle/infracost/SOURCE.json" | cut -d ' ' -f 1)" = d1dac832e5f8e4ac5cea67f10e1abe748f376d810e74f38220b280f4f361f477
+test "$(sha256sum "$bundle/infracost/build/PATCHES.json" | cut -d ' ' -f 1)" = 3c4d17aea30e21e5c40d1379f60215e44d2da0814af4718f88a79c75a871178e
 test "$(sha256sum "$bundle/infracost/corresponding-source.tar.gz" | cut -d ' ' -f 1)" = 6ff64a25ec2d962e0c8eb2b2dfef4a878b8e7ce17670090377ac496750a29c72
 work="$(mktemp -d)"
 trap 'rm -r -- "$work"' EXIT HUP INT TERM

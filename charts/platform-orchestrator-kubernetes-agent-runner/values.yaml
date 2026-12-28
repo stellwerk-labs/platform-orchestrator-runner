@@ -5,8 +5,12 @@ native:
   configExistingSecret: ""
   configKey: rollout.json
   privateFilesExistingSecret: ""
-  # Optional dedicated Secret with an api-key item for Native cost estimation.
+  # -- Dedicated Secret whose api-key item is copied for Native cost estimation.
   pricingExistingSecret: ""
+  # -- Overrides `resources` for native workers, which run OpenTofu in their own Pod. Large providers need more memory.
+  resources:
+    limits:
+      memory: 1Gi
   # Maximum admitted Apply (86400s) plus bounded cleanup and scheduling margin.
   terminationGracePeriodSeconds: 86520
   initialization:
@@ -55,6 +59,13 @@ outbox:
 # the boundary.
 protected-nats:
   enabled: false
+  # Apply configuration changes by rolling the broker Pod.
+  reloader:
+    enabled: false
+  podTemplate:
+    configChecksumAnnotation: true
+  natsBox:
+    enabled: false
   config:
     jetstream:
       enabled: true
@@ -67,6 +78,10 @@ protected-nats:
       authorization:
         token: << $NATS_AUTH_TOKEN >>
   container:
+    image:
+      repository: nats
+      tag: 2.15.4-scratch
+      digest: sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
     env:
       NATS_AUTH_TOKEN:
         valueFrom:
@@ -82,7 +97,8 @@ protected-nats:
         memory: 256Mi
 
 protectedNatsBootstrap:
-  image: natsio/nats-box:0.19.5
+  # -- Runner image with the protected-nats-bootstrap command. Defaults to image.repository with the chart appVersion.
+  image: ""
 
 airgap:
   # Required canonical nonzero registration UUID for Native Gateway/diode routes.
@@ -123,7 +139,7 @@ replicaCount: 1
 image:
   repository: ghcr.io/stellwerk-labs/platform-orchestrator-runner
   pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  # -- Overrides the image tag whose default is the chart appVersion.
   tag: ""
 
 imagePullSecrets: []

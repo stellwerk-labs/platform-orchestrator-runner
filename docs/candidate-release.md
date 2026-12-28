@@ -20,6 +20,12 @@ public artifacts by itself.
   `CORE_DP_INTEGRATION_IMAGE` to the compatible public candidate image digests
   recorded in the Orchestrator release manifest.
 
+For a local rehearsal, supply the compatible manifest references as `CP_IMAGE`,
+`IAM_IMAGE` and `DP_IMAGE` together with the Runner tag as `RELEASE_VERSION`
+when running `make test-integration`. Fresh fixtures use PostgreSQL 18.7 and
+OpenBao 2.7.4. A retained test volume from the older PostgreSQL major needs
+its own migration or a fresh Compose project.
+
 ## Dispatch and recovery
 
 Dispatch the Build and push workflow with `candidate_tag` and `candidate_sha`.

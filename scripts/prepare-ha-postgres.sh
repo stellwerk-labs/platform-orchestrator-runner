@@ -21,8 +21,7 @@ postgres_standby="$(docker run --detach --pull=never --label com.stellwerk.test=
     --network "$postgres_network" --env-file "$private_dir/postgres.env" -p 127.0.0.1::5432 \
     --mount "type=bind,source=$private_dir/standby-bootstrap.sh,target=/standby-bootstrap.sh,readonly" \
     --entrypoint /bin/sh "$postgres_image" -ec '
-        chown postgres:postgres "$PGDATA"
-        chmod 0700 "$PGDATA"
+        install -d -o postgres -g postgres -m 0700 "$PGDATA"
         export PGPASSWORD="$POSTGRES_PASSWORD"
         exec gosu postgres /bin/sh /standby-bootstrap.sh
     ')"

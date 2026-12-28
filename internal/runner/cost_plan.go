@@ -19,8 +19,11 @@ import (
 
 const maxCostPlanBytes = 8 << 20
 const maxCostResources = 2000
-const infracostVersion = "v0.10.51"
-const infracostBuild = "v0.10.51+stellwerk.2"
+const infracostVersion = "v0.10.54"
+
+// InfracostBuild identifies the packaged estimator in logs and Native catalogues.
+const InfracostBuild = infracostVersion + "+stellwerk.2"
+
 const infracostBinary = "/opt/runner/infracost"
 const infracostPricingEndpoint = "https://pricing.api.infracost.io"
 

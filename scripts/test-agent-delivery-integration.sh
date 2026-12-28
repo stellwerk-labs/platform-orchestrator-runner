@@ -3,7 +3,7 @@ set -eu
 umask 077
 
 # This server is private to this invocation. Never reuse a live/shared NATS URL.
-image="${AGENT_DELIVERY_NATS_IMAGE:-nats@sha256:ddb480f4b97d90f183123e96bbc7c96ab2a126883f7a380531cc208fc8ba9ca7}"
+image="${AGENT_DELIVERY_NATS_IMAGE:-nats@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f}"
 private_dir="$(mktemp -d "${TMPDIR:-/tmp}/stellwerk-agent-delivery.XXXXXX")"
 container=""
 cleanup() {
@@ -21,7 +21,9 @@ trap cleanup EXIT INT TERM
 
 command -v tofu >/dev/null
 port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
-container="$(docker run --detach --pull=never --label com.stellwerk.test=agent-delivery -p "127.0.0.1:$port:4222" "$image" -js -sd /data)"
+container="$(docker run --detach --pull=never \
+    --mount "type=bind,src=$PWD/integration-tests/nats-test.conf,dst=/runner-test-nats.conf,readonly" \
+    --label com.stellwerk.test=agent-delivery -p "127.0.0.1:$port:4222" "$image" --config /runner-test-nats.conf)"
 address="$(docker port "$container" 4222/tcp)"
 export AGENT_DELIVERY_NATS_URL="nats://$address"
 export AGENT_DELIVERY_NATS_CONTAINER="$container"

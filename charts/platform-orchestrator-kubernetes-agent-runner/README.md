@@ -12,7 +12,7 @@ kubectl create secret generic runner-identity \
   --from-file=private-key.pem=runner_private_key.pem
 
 helm install runner oci://ghcr.io/stellwerk-labs/charts/platform-orchestrator-kubernetes-agent-runner \
-  --version 0.5.2 \
+  --version 0.5.3 \
   --set platformOrchestrator.orgId=my-org \
   --set platformOrchestrator.runnerId=my-runner \
   --set gateway.url=https://api.example.com/runner-gateway \
@@ -22,10 +22,10 @@ helm install runner oci://ghcr.io/stellwerk-labs/charts/platform-orchestrator-ku
 The matching public key must be registered in the Orchestrator's
 `kubernetes-agent` runner configuration.
 
-Chart `0.5.2` defaults to the Runner `v3.4.1` image through
-`Chart.appVersion`. The empty `image.tag` default selects that version; an
-explicit `image.repository` or `image.tag` remains an operator override.
-Publish this chart only after the matching published Runner image is qualified.
+Chart `0.5.3` defaults to Runner `v3.4.2` through
+`Chart.appVersion`. An explicit `image.repository` or `image.tag` remains an
+operator override. Publish this chart only after qualifying the matching
+published Runner image.
 
 ## Edge mode
 
@@ -92,6 +92,15 @@ boundary through an approved secret-transfer procedure. Configure the diode
 relay resources separately for both directions. This mode is not qualified
 with a physical diode by the chart test suite.
 
+The bundled broker reuses its existing JetStream claim during the upgrade to
+NATS 2.15.4. Configuration changes roll its Pod. The bootstrap Job uses the
+Runner image to provision and update streams and buckets in place. If you had
+overridden `protectedNatsBootstrap.image` or are retaining values with
+`--reuse-values`, set it to the new Runner image or clear it for the default.
+Operators who configured `protected-nats.container.image` explicitly must
+update the image and digest together. Mirror the matching Runner image and the
+new NATS digest when installing offline.
+
 Native diode relays require `executionMode: native`, `platformOrchestrator.orgId`
 and canonical nonzero `airgap.runnerUuid`. The existing Native branch derives the
 `0-<UUID>` command/event routes and binds the central reverse importer to that
@@ -148,7 +157,7 @@ when enabling cost estimation on an existing Native cohort.
 
 | Repository | Name | Version |
 |------------|------|---------|
-| https://nats-io.github.io/k8s/helm/charts/ | protected-nats(nats) | 2.14.0 |
+| https://nats-io.github.io/k8s/helm/charts/ | protected-nats(nats) | 2.15.4 |
 
 ## Values
 
@@ -166,6 +175,7 @@ when enabling cost estimation on an existing Native cohort.
 | airgap.publicKeyKey | string | `"public-key.pem"` |  |
 | airgap.receiptKeyKey | string | `"receipt-key"` |  |
 | airgap.runnerTokenSaltKey | string | `"runner-token-salt"` |  |
+| airgap.runnerUuid | string | `""` |  |
 | commonAnnotations | object | `{}` |  |
 | commonLabels | object | `{}` |  |
 | diode.commandSubject | string | `""` |  |
@@ -176,6 +186,7 @@ when enabling cost estimation on an existing Native cohort.
 | diode.signingKeyExistingSecret | string | `""` |  |
 | diode.verificationKey | string | `"verification-key.pem"` |  |
 | diode.verificationKeyExistingSecret | string | `""` |  |
+| executionMode | string | `"remote"` |  |
 | fullnameOverride | string | `""` |  |
 | gateway.caExistingSecret | string | `""` |  |
 | gateway.caKey | string | `"ca.crt"` |  |
@@ -189,14 +200,23 @@ when enabling cost estimation on an existing Native cohort.
 | gateway.url | string | `""` |  |
 | image.pullPolicy | string | `"IfNotPresent"` |  |
 | image.repository | string | `"ghcr.io/stellwerk-labs/platform-orchestrator-runner"` |  |
-| image.tag | string | `""` | Defaults to chart appVersion `v3.4.1`; set explicitly to override. |
+| image.tag | string | `""` | Overrides the image tag whose default is the chart appVersion. |
 | imagePullSecrets | list | `[]` |  |
 | jobsRbac.create | bool | `true` |  |
 | jobsRbac.namespace | string | `""` |  |
 | jobsRbac.serviceAccountName | string | `"kubernetes-runner-job"` |  |
-| native.pricingExistingSecret | string | `""` | Dedicated Secret whose `api-key` item is copied for Native cost estimation. |
 | nameOverride | string | `""` |  |
 | namespaceOverride | string | `""` |  |
+| native.configExistingSecret | string | `""` |  |
+| native.configKey | string | `"rollout.json"` |  |
+| native.initialization.configExistingSecret | string | `""` |  |
+| native.initialization.enabled | bool | `false` |  |
+| native.initialization.privateFilesExistingSecret | string | `""` |  |
+| native.pricingExistingSecret | string | `""` | Dedicated Secret whose api-key item is copied for Native cost estimation. |
+| native.privateFilesExistingSecret | string | `""` |  |
+| native.replicas | int | `2` |  |
+| native.resources | object | `{"limits":{"memory":"1Gi"}}` | Overrides `resources` for native workers, which run OpenTofu in their own Pod. Large providers need more memory. |
+| native.terminationGracePeriodSeconds | int | `86520` |  |
 | nodeSelector | object | `{}` |  |
 | outbox.accessModes[0] | string | `"ReadWriteMany"` |  |
 | outbox.enabled | bool | `false` |  |
@@ -220,12 +240,18 @@ when enabling cost estimation on an existing Native cohort.
 | protected-nats.config.merge.authorization.token | string | `"<< $NATS_AUTH_TOKEN >>"` |  |
 | protected-nats.container.env.NATS_AUTH_TOKEN.valueFrom.secretKeyRef.key | string | `"token"` |  |
 | protected-nats.container.env.NATS_AUTH_TOKEN.valueFrom.secretKeyRef.name | string | `""` |  |
+| protected-nats.container.image.digest | string | `"sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f"` |  |
+| protected-nats.container.image.repository | string | `"nats"` |  |
+| protected-nats.container.image.tag | string | `"2.15.4-scratch"` |  |
 | protected-nats.container.resources.limits.cpu | string | `"250m"` |  |
 | protected-nats.container.resources.limits.memory | string | `"256Mi"` |  |
 | protected-nats.container.resources.requests.cpu | string | `"25m"` |  |
 | protected-nats.container.resources.requests.memory | string | `"64Mi"` |  |
 | protected-nats.enabled | bool | `false` |  |
-| protectedNatsBootstrap.image | string | `"natsio/nats-box:0.19.5"` |  |
+| protected-nats.natsBox.enabled | bool | `false` |  |
+| protected-nats.podTemplate.configChecksumAnnotation | bool | `true` |  |
+| protected-nats.reloader.enabled | bool | `false` |  |
+| protectedNatsBootstrap.image | string | `""` | Runner image with the protected-nats-bootstrap command. Defaults to image.repository with the chart appVersion. |
 | rbac.create | bool | `true` |  |
 | replicaCount | int | `1` |  |
 | resources.limits.cpu | string | `"0.250"` |  |

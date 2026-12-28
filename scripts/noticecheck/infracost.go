@@ -13,10 +13,10 @@ import (
 	"strings"
 )
 
-const infracostCommit = "aa7176706bc8fed866c8280213ca44cea70954f9"
+const infracostCommit = "05ef09940a2ac78df0893ff9a72cc927f01f6dd0"
 const infracostLicenseHash = "de34de041a08b4396b411d3c173132bbcafe902f90307cca5cc00aae00ae6bad"
-const infracostSourceHash = "d1eaddd39555f68cff16a3db299f91a307046165062114c6edf05d071aee609d"
-const infracostBuildVersion = "v0.10.51+stellwerk.2"
+const infracostSourceHash = "d1dac832e5f8e4ac5cea67f10e1abe748f376d810e74f38220b280f4f361f477"
+const infracostBuildVersion = "v0.10.54+stellwerk.2"
 const infracostModulePath = "github.com/infracost/infracost"
 
 type infracostModule struct {
@@ -67,7 +67,7 @@ func infracostTargetGraph(buildDir, arch string) ([]infracostPackage, error) {
 
 func infracostSourceFiles(source, buildDir, root string) (map[string][]byte, error) {
 	files := map[string][]byte{}
-	for name, want := range map[string]string{"LICENSE": infracostLicenseHash, "go.mod": "bfc5154a266ef8352f8d52b74f70e2faccb6f91948a217f99c2be760c669941a", "go.sum": "7fb8ff0fa4c9e35da38c0c6bccb400e13755dbf7e28406e0cf6a2089282e733a"} {
+	for name, want := range map[string]string{"LICENSE": infracostLicenseHash, "go.mod": "16b189c13012bb462fe61e7f51b8134f7804d8547ac997d043acaec36da16b87", "go.sum": "68f1c55237606d7862a6886516ebdb86c863a527fccfe8b32dfee5af0090fb7e"} {
 		blob, err := regular(filepath.Join(source, name))
 		if err != nil || hash(blob) != want {
 			return nil, fmt.Errorf("infracost source pin differs")

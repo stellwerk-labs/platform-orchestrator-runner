@@ -257,9 +257,13 @@ class CandidateReleaseTests(unittest.TestCase):
             text = (root / ".github/workflows" / workflow).read_text()
             jobs = dict(re.findall(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", text, re.M | re.S))
             if workflow == "ci.yaml":
-                self.assertIn("--build-arg RELEASE_VERSION=" + expected + " ", jobs["test-unit"])
+                self.assertIn('version="$(scripts/test-release-version.sh)"', jobs["test-unit"])
+                self.assertIn('--build-arg RELEASE_VERSION="$version"', jobs["test-unit"])
             integration = jobs["test-integration"]
-            self.assertIn("RELEASE_VERSION: " + expected, integration)
+            if workflow == "ci.yaml":
+                self.assertIn('version="$(scripts/test-release-version.sh)"', integration)
+            else:
+                self.assertIn("RELEASE_VERSION: " + expected, integration)
             self.assertLess(integration.index("uses: docker/setup-buildx-action@v4"),
                             integration.index("reproducible-containers/buildkit-cache-dance@"))
         environment = dict(os.environ)
