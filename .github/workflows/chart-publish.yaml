@@ -14,6 +14,7 @@ on:
 
 jobs:
   publish-chart:
+    if: github.repository == 'stellwerk-labs/platform-orchestrator-runner'
     runs-on: ubuntu-latest
     concurrency:
       group: runner-chart-${{ github.repository }}
@@ -86,9 +87,10 @@ jobs:
           HELM_REGISTRY_USER: ${{ github.actor }}
           HELM_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           FILENAME="${{ steps.get_name_version.outputs.NAME }}-${{ steps.get_name_version.outputs.VERSION }}.tgz"
-          helm registry login ghcr.io -u ${HELM_REGISTRY_USER} -p ${HELM_REGISTRY_PASSWORD}
-          helm push ${FILENAME} oci://${HELM_REGISTRY_HOST}
+          printf '%s' "$HELM_REGISTRY_PASSWORD" | helm registry login ghcr.io --username "$HELM_REGISTRY_USER" --password-stdin
+          helm push "$FILENAME" "oci://$HELM_REGISTRY_HOST"
       - name: Create GitHub release
         if: github.event_name == 'push'
         env:
