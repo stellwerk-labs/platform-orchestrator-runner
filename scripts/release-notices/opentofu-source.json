@@ -32,7 +32,7 @@
     "CHANGELOG.md": "9daaeb22335c4ee61492e945603f999cdc5ac142107d6afd1f0b5b383b264079"
   },
   "correspondingSourceSHA256": {
-    "linux/amd64": "a5a28acc7da635e68641b03256ef2df9de7fbd3dc566e07fbec0cc911566b0a4",
-    "linux/arm64": "a5a28acc7da635e68641b03256ef2df9de7fbd3dc566e07fbec0cc911566b0a4"
+    "linux/amd64": "8d6baff21f2e3765dc391f9d0ced78d7fdfbb487f9212dfdf67346122e064afc",
+    "linux/arm64": "8d6baff21f2e3765dc391f9d0ced78d7fdfbb487f9212dfdf67346122e064afc"
   }
 }

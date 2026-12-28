@@ -20,7 +20,7 @@ const opentofuVersion = "1.13.13-stellwerk.remediation.20261228.1"
 const opentofuCompiler = "go1.27.5"
 const opentofuCommit = "2128d3c7da4842278db50c96dc22df2ce578095b"
 const opentofuBuildHash = "e21fb8e05303b6b9143274988b5b137695d2a4a1fdeec0476742a37b13c27dda"
-const opentofuSourceHash = "87dd38e2c1890515f15cc40f6cd08c6648dfb3a568efdae5bd743c9ccf472d76"
+const opentofuSourceHash = "fa5f2958007d98867a11843223a3214e9997d7a75c82a659f0e86dc9e287b689"
 
 type opentofuModuleSource struct {
 	SourceCommit, ModuleSum, GoModSum string
