@@ -1,5 +1,5 @@
 {
-  "version": "1.13.13-stellwerk.remediation.20261223.1",
+  "version": "1.13.13-stellwerk.remediation.20261228.1",
   "upstreamVersion": "v1.13.13",
   "sourceCommit": "2128d3c7da4842278db50c96dc22df2ce578095b",
   "sourceURL": "https://github.com/opentofu/opentofu/tree/2128d3c7da4842278db50c96dc22df2ce578095b",
@@ -22,8 +22,8 @@
     "go-vendor/go-getter/go.mod": "e9c72cce8a507d06945240277640b931085e397c80af112eff96f3f120096c93"
   },
   "effectiveSHA256": {
-    "go.mod": "8ce746a3da8b88fb147f6bc32c7bd81752d986673234a48fa80480369efb0c93",
-    "go.sum": "92ad6b117dd5a76b2576f5ef5f90437b7b7b05209eb5915c43821bcd562f59ba",
+    "go.mod": "f0e82d4f508bc8a766731f9453b245a42e674d92381d82743ef1df72065820d2",
+    "go.sum": "73559acc1213959f7810403a0ca79c0e8c77de9e7ab4e9731863501780318ec6",
     "go-vendor/go-getter/go.mod": "39f1eb15a159245273d663a4cfdc56f5c55b6b9c99aa103d9f1f060e6931ffec"
   },
   "noticeSHA256": {

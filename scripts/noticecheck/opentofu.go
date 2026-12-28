@@ -16,11 +16,11 @@ import (
 )
 
 const opentofuModule = "github.com/opentofu/opentofu"
-const opentofuVersion = "1.13.13-stellwerk.remediation.20261223.1"
+const opentofuVersion = "1.13.13-stellwerk.remediation.20261228.1"
 const opentofuCompiler = "go1.27.5"
 const opentofuCommit = "2128d3c7da4842278db50c96dc22df2ce578095b"
-const opentofuBuildHash = "fd9bd0e12c4c819501d60257b6eb86f259353b2f666fd34ebe095f3f48bd301b"
-const opentofuSourceHash = "f37064100789df90a33167333c55e4ae27c00f5b89483e11840053c40d1ce179"
+const opentofuBuildHash = "e21fb8e05303b6b9143274988b5b137695d2a4a1fdeec0476742a37b13c27dda"
+const opentofuSourceHash = "87dd38e2c1890515f15cc40f6cd08c6648dfb3a568efdae5bd743c9ccf472d76"
 
 type opentofuModuleSource struct {
 	SourceCommit, ModuleSum, GoModSum string
